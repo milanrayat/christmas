@@ -1,29 +1,35 @@
-import { useEffect, useState } from 'react';
-import type { OverlaySettings } from '@brickwinter/shared';
+import { useCallback, useMemo } from 'react';
+import { useSettings, useHoverCapture } from './state/hooks';
+import { OverlayScene } from './scene/OverlayScene';
+import AvatarModal from './avatar/AvatarModal';
+import RoomPrompt from './room/RoomPrompt';
 
-/**
- * MVP scaffold shell. Route is picked from the window hash:
- *   ''          → the desktop-layer overlay scene
- *   '#/avatar'  → the Brick Avatar creator modal window
- *   '#/room'    → the 4-letter private room prompt window
- * Phase 1 + 2 scene and modal implementations land next.
- */
+type Route = 'overlay' | 'avatar' | 'room';
+
+function currentRoute(): Route {
+  const hash = window.location.hash.replace('#/', '').replace('#', '');
+  if (hash === 'avatar') return 'avatar';
+  if (hash === 'room') return 'room';
+  return 'overlay';
+}
+
 export default function App() {
-  const [settings, setSettings] = useState<OverlaySettings | null>(null);
+  const route = useMemo(currentRoute, []);
+  const settings = useSettings();
+  const { setCapture } = useHoverCapture();
 
-  useEffect(() => {
-    let disposed = false;
-    void window.brickwinter.getSettings().then((s) => {
-      if (!disposed) setSettings(s);
-    });
-    const off = window.brickwinter.onSettingsChanged((s) => setSettings(s));
-    return () => {
-      disposed = true;
-      off();
-    };
-  }, []);
+  const onHoverChange = useCallback(
+    (hovering: boolean) => {
+      if (settings?.interactionMode === 'smart') setCapture(hovering);
+      else setCapture(false);
+    },
+    [settings?.interactionMode, setCapture],
+  );
 
-  if (settings === null) return null;
+  if (!settings) return null;
 
-  return <div className="boot">BrickWinter MVP scaffold — scene rendering lands in Phase 1 + 2.</div>;
+  if (route === 'avatar') return <AvatarModal settings={settings.avatar} />;
+  if (route === 'room') return <RoomPrompt />;
+
+  return <OverlayScene settings={settings} onHoverChange={onHoverChange} />;
 }

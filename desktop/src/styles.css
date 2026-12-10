@@ -21,6 +21,168 @@ body,
   cursor: default;
 }
 
-.boot {
-  display: none;
+/* ---- compact modal windows (avatar creator, room prompt) ---- */
+
+.modal {
+  position: fixed;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 14px 12px;
+  border-radius: 14px;
+  background: rgba(248, 250, 255, 0.96);
+  color: #1c2430;
+  box-shadow: 0 18px 50px rgba(10, 20, 40, 0.35);
+  overflow-y: auto;
+}
+
+.modal-drag {
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.preview {
+  height: 190px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #dcecff 0%, #f2f8ff 70%, #ffffff 100%);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.photo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: #e5ecf5;
+  transform: scaleX(-1);
+}
+
+.traits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 10px;
+  font-size: 11.5px;
+}
+
+.traits label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-weight: 600;
+  color: #4a5666;
+}
+
+.traits input,
+.traits select {
+  font: inherit;
+  font-weight: 500;
+  padding: 4px 6px;
+  border: 1px solid #ccd6e4;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1c2430;
+  min-width: 0;
+}
+
+.traits input[type='color'] {
+  padding: 1px;
+  height: 26px;
+}
+
+.traits label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  align-self: end;
+  padding-bottom: 6px;
+}
+
+.btn {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border: 1px solid #c6d0de;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #243040;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.btn.primary {
+  background: #c8102e;
+  border-color: #c8102e;
+  color: #ffffff;
+}
+
+.btn.primary:disabled {
+  opacity: 0.55;
+}
+
+.modal-footer {
+  margin-top: auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.note {
+  margin: 0;
+  font-size: 11px;
+  color: #4a5666;
+}
+
+.note.mock {
+  color: #8a6d1a;
+}
+
+.note.error {
+  color: #b3242c;
+}
+
+.note.ok {
+  color: #1f7a3d;
+}
+
+/* ---- room prompt ---- */
+
+.modal.room {
+  inset: 10px;
+}
+
+.room-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #4a5666;
+}
+
+.room-input {
+  font: inherit;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-align: center;
+  text-transform: uppercase;
+  padding: 8px;
+  border: 2px solid #ccd6e4;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1c2430;
 }
