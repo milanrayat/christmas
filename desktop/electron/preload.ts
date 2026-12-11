@@ -18,6 +18,20 @@ const api = {
     ipcRenderer.on('power:state', listener);
     return () => ipcRenderer.removeListener('power:state', listener);
   },
+  getWindows: (): Promise<Array<[number, number, number, number, number]>> => ipcRenderer.invoke('world:windows-now'),
+  /** Other apps' windows, front-to-back, in overlay-local coordinates. */
+  onWindows: (callback: (rects: Array<[number, number, number, number, number]>) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, rects: Array<[number, number, number, number, number]>) =>
+      callback(rects);
+    ipcRenderer.on('world:windows', listener);
+    return () => ipcRenderer.removeListener('world:windows', listener);
+  },
+  /** Global cursor position (overlay-local), fed only in Smart Interactive mode. */
+  onCursor: (callback: (p: { x: number; y: number }) => void): (() => void) => {
+    const listener = (_event: IpcRendererEvent, p: { x: number; y: number }) => callback(p);
+    ipcRenderer.on('world:cursor', listener);
+    return () => ipcRenderer.removeListener('world:cursor', listener);
+  },
   closeEditor: (): Promise<void> => ipcRenderer.invoke('editor:close'),
   submitRoom: (code: string): Promise<{ ok: boolean; room?: string; error?: string }> =>
     ipcRenderer.invoke('room:submit', code),

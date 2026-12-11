@@ -5,10 +5,11 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "dev:electron": "tsc -p tsconfig.node.json && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
-    "build": "tsc -p tsconfig.node.json && vite build",
+    "dev:electron": "tsc -p tsconfig.node.json && npm run build:native && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "build": "tsc -p tsconfig.node.json && npm run build:native && vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "dist": "npm run build && electron-builder"
+    "dist": "npm run build && electron-builder",
+    "build:native": "node -e \"process.exit(process.platform==='darwin'?0:1)\" && mkdir -p dist-electron && swiftc -O native/winwatch.swift -o dist-electron/winwatch || echo 'winwatch skipped (needs macOS + swiftc): snow will not pile on windows'"
   },
   "dependencies": {
     "@brickwinter/shared": "*",

@@ -1,6 +1,6 @@
-import { useCallback, useMemo } from 'react';
-import { useSettings, useHoverCapture } from './state/hooks';
-import { OverlayScene } from './scene/OverlayScene';
+import { useMemo } from 'react';
+import { useSettings } from './state/hooks';
+import { SnowOverlay } from './snow/SnowOverlay';
 import AvatarModal from './avatar/AvatarModal';
 import RoomPrompt from './room/RoomPrompt';
 
@@ -16,20 +16,11 @@ function currentRoute(): Route {
 export default function App() {
   const route = useMemo(currentRoute, []);
   const settings = useSettings();
-  const { setCapture } = useHoverCapture();
-
-  const onHoverChange = useCallback(
-    (hovering: boolean) => {
-      if (settings?.interactionMode === 'smart') setCapture(hovering);
-      else setCapture(false);
-    },
-    [settings?.interactionMode, setCapture],
-  );
 
   if (!settings) return null;
 
   if (route === 'avatar') return <AvatarModal settings={settings.avatar} />;
   if (route === 'room') return <RoomPrompt />;
 
-  return <OverlayScene settings={settings} onHoverChange={onHoverChange} />;
+  return <SnowOverlay settings={settings} />;
 }

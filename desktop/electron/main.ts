@@ -1,6 +1,8 @@
 import { app, BrowserWindow, ipcMain, screen, Tray, Menu, powerMonitor, nativeImage } from 'electron';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
+import readline from 'node:readline';
 import {
   defaultOverlaySettings,
   normalizeOverlaySettings,
@@ -17,6 +19,92 @@ let roomWindow: BrowserWindow | null = null;
 let settings: OverlaySettings = defaultOverlaySettings();
 
 const isMac = process.platform === 'darwin';
+
+/*
+ * Window level. A `type: 'desktop'` window sits *below* Finder's desktop-icon
+ * layer, which spans the whole screen and swallows every click. One level
+ * above the icons we are still beneath every normal app window, but clicks on
+ * the visible desktop can reach the snow. Fallback = macOS's usual value.
+ */
+let desktopIconLevel = -2147483603;
+
+function applyOverlayLevel(win: BrowserWindow): void {
+  if (!isMac) return;
+  try {
+    win.setAlwaysOnTop(true, 'normal', desktopIconLevel + 1);
+  } catch (error) {
+    console.error('Could not set overlay window level', error);
+  }
+}
+
+/* ---------- other apps' window rectangles (snow piles on their tops) ---------- */
+
+type Rect = [id: number, x: number, y: number, w: number, h: number];
+let winwatch: ChildProcess | null = null;
+let lastWindows: Rect[] = [];
+
+function localWindows(): Rect[] {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return lastWindows.map(([id, x, y, w, h]) => [id, x - wa.x, y - wa.y, w, h]);
+}
+
+function sendWindows(): void {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  overlayWindow.webContents.send('world:windows', localWindows());
+}
+
+function startWinwatch(): void {
+  if (!isMac || winwatch) return;
+  const bin = path.join(__dirname, 'winwatch');
+  if (!existsSync(bin)) {
+    console.warn('winwatch helper missing: snow will not pile on windows (run npm run build:native)');
+    return;
+  }
+  const child = spawn(bin, [String(process.pid), '50'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  winwatch = child;
+  readline.createInterface({ input: child.stdout! }).on('line', (line) => {
+    try {
+      const msg = JSON.parse(line) as { levels?: { desktopIcon: number }; w?: Rect[] };
+      if (msg.levels) {
+        desktopIconLevel = msg.levels.desktopIcon;
+        if (overlayWindow) applyOverlayLevel(overlayWindow);
+      }
+      if (msg.w) {
+        lastWindows = msg.w;
+        sendWindows();
+      }
+    } catch {
+      /* ignore partial lines */
+    }
+  });
+  child.on('exit', () => {
+    winwatch = null;
+  });
+}
+
+/* ---------- cursor feed for smart click-through ---------- */
+
+let cursorTimer: NodeJS.Timeout | null = null;
+let lastCursor = '';
+
+function updateCursorFeed(): void {
+  const want = settings.interactionMode === 'smart' && settings.snowEnabled;
+  if (want && !cursorTimer) {
+    cursorTimer = setInterval(() => {
+      if (!overlayWindow || overlayWindow.isDestroyed()) return;
+      const p = screen.getCursorScreenPoint();
+      const wa = screen.getPrimaryDisplay().workArea;
+      const key = `${p.x},${p.y}`;
+      if (key === lastCursor) return;
+      lastCursor = key;
+      overlayWindow.webContents.send('world:cursor', { x: p.x - wa.x, y: p.y - wa.y });
+    }, 33);
+  } else if (!want && cursorTimer) {
+    clearInterval(cursorTimer);
+    cursorTimer = null;
+    overlayWindow?.setIgnoreMouseEvents(true, { forward: true });
+  }
+}
 
 function resolvePreload(): string {
   return path.join(__dirname, 'preload.js');
@@ -46,6 +134,7 @@ function createOverlayWindow(): BrowserWindow {
     fullscreenable: false,
     skipTaskbar: true,
     type: 'desktop',
+    focusable: false,
     webPreferences: {
       preload: resolvePreload(),
       contextIsolation: true,
@@ -54,8 +143,10 @@ function createOverlayWindow(): BrowserWindow {
     },
   });
 
+  applyOverlayLevel(win);
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
+  win.webContents.on('did-finish-load', sendWindows);
 
   const target = resolveHtml('');
   if (target.url) void win.loadURL(target.url);
@@ -114,6 +205,7 @@ function repositionOverlay(): void {
   if (!overlayWindow) return;
   const wa = screen.getPrimaryDisplay().workArea;
   overlayWindow.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+  sendWindows();
 }
 
 function broadcast(channel: string, payload?: unknown): void {
@@ -127,6 +219,7 @@ function applySettings(next: Partial<OverlaySettings>): OverlaySettings {
   saveSettings(settings);
   broadcast('settings:changed', settings);
   buildTrayMenu();
+  updateCursorFeed();
   return settings;
 }
 
@@ -218,6 +311,7 @@ function createTray(): void {
 
 function registerIpc(): void {
   ipcMain.handle('settings:get', () => settings);
+  ipcMain.handle('world:windows-now', () => localWindows());
   ipcMain.handle('settings:set', (_event, partial: Partial<OverlaySettings>) => applySettings(partial));
   ipcMain.handle('editor:close', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -255,6 +349,8 @@ if (!gotLock) {
     registerIpc();
     createTray();
     overlayWindow = createOverlayWindow();
+    startWinwatch();
+    updateCursorFeed();
 
     screen.on('display-metrics-changed', repositionOverlay);
     screen.on('display-removed', repositionOverlay);
@@ -263,6 +359,10 @@ if (!gotLock) {
     powerMonitor.on('unlock-screen', () => broadcast('power:state', 'unlocked'));
     powerMonitor.on('suspend', () => broadcast('power:state', 'locked'));
     powerMonitor.on('resume', () => broadcast('power:state', 'unlocked'));
+  });
+
+  app.on('will-quit', () => {
+    winwatch?.kill();
   });
 
   app.on('window-all-closed', () => {
