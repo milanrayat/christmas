@@ -27,10 +27,10 @@ if gh release view "$tag" >/dev/null 2>&1; then
 fi
 
 npm run build --workspace shared
-rm -rf desktop/release
+rm -rf desktop/release.noindex
 npm run dist --workspace desktop
 
-cd desktop/release
+cd desktop/release.noindex
 gh release create "$tag" $draft \
   --title "BrickWinter $version" \
   --notes "Install or update: open Terminal and paste

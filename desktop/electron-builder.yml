@@ -2,7 +2,7 @@ appId: com.milanrayat.brickwinter
 productName: BrickWinter
 copyright: Made with snow at HEC Paris
 directories:
-  output: release
+  output: release.noindex   # .noindex keeps Spotlight from listing build copies
   buildResources: build
 files:
   - dist/**
