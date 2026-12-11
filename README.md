@@ -1,96 +1,65 @@
-# BrickWinter 🧱❄️
+# BrickWinter ❄
 
-A lightweight, macOS-only interactive desktop wallpaper: a glossy ABS-plastic brick
-(Lego-inspired) holiday scene pinned behind your windows, with photo-matched minifigure
-avatars and real-time multiplayer snowball fights.
+Gentle snow on your Mac desktop. It settles on top of your open windows and slides off when you
+move them. You can roll snowballs, stack snowmen, and have snowball fights with other people
+running it. The decorations are inspired by a winter night on the HEC Paris campus at
+Jouy-en-Josas.
 
-## Monorepo layout
+**Install** (for classmates): open Terminal and paste
 
-```
-christmas/
-├── shared/          # @brickwinter/shared — AvatarTraits schema + settings contracts
-├── desktop/         # Electron + Vite + React + Three.js (R3F) desktop-layer app
-│   ├── electron/    # main process: BrowserWindow, Tray, settings, smart click-through
-│   ├── assets/      # tray template icon
-│   └── src/         # renderer: 3D scene, avatar creator, multiplayer hooks
-└── server/          # Node.js + Socket.io rooms + stateless /api/extract-avatar
+```bash
+curl -fsSL https://milanrayat.github.io/christmas/install.sh | bash
 ```
 
-## Core contracts
+or see the [install page](https://milanrayat.github.io/christmas/).
 
-- **`AvatarTraits`** (`shared/src/index.ts`) — the single identity object produced by
-  the vision LLM, edited in the creator modal, stored locally, and broadcast to rooms:
-  `{ displayName, skinToneHex, skinMode, hairStyle, hairColorHex, facialHair,
-  facialHairColorHex, glasses, glassesColorHex, eyebrowStyle, mouthStyle, freckles,
-  jacketColorHex, holidayHat }`.
-- **`OverlaySettings`** — persisted in Electron `userData/settings.json`, edited from the
-  menu bar Tray, broadcast to every renderer window.
-- The uploaded photo is processed in memory only: never written to disk, never sent to
-  other players, and dropped immediately after trait extraction.
+## How it works
 
-## macOS desktop-layer behavior
+- **Snow:** a 2D canvas and heightfield physics engine (`desktop/src/snow/`).
+  - Snow lands on the exposed top edges of real windows.
+  - A small Swift helper (`desktop/native/winwatch.swift`) streams window bounds. It reads
+    positions only, so no Screen Recording permission is needed.
+- **Window level:** the overlay sits just above Finder's desktop icons and below every app
+  window. It captures the mouse only over snow, figures and its own UI.
+- **Scenery:**
+  - `scenery.ts` paints the château and grounds for *Winter Night*.
+  - Over your own wallpaper it adds fairy lights, lanterns and a small corner vignette.
+- **Online play:** Supabase Realtime, with no server of our own.
+  - *Presence* shows who is in the snow, and *Broadcast* carries throws.
+  - The project URL and publishable key go in `desktop/.env.local` (see `.env.example`).
+  - Without them the app still runs, offline.
+- **Profile:** a name, programme, colours and a hat, drawn as a small illustrated figure
+  (`desktop/src/snow/figure.ts`). No photos and no accounts.
+- **Distribution:**
+  - Releases are ad-hoc signed, since there's no paid Apple Developer ID.
+  - The curl installer avoids Gatekeeper's quarantine.
+  - The app updates itself from GitHub Releases (`desktop/electron/updater.ts`).
 
-- `app.dock.hide()` — never in Dock or Cmd+Tab.
-- `BrowserWindow({ type: 'desktop', transparent: true, frame: false })` sized to
-  `screen.getPrimaryDisplay().workArea` — below all normal windows, under the Menu Bar,
-  above the Dock.
-- `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false })`.
-- Smart click-through: `setIgnoreMouseEvents(true, { forward: true })` is toggled live
-  from the renderer via raycast hover (`overlay:hover-capture` IPC).
-- Battery guard: 30 FPS render cap when idle, auto-pause on screen lock/suspend via
-  `powerMonitor`.
+## Layout
 
-## Development
+```
+shared/     @brickwinter/shared: settings + player profile schema
+desktop/    Electron + Vite + React app
+  electron/   main process: windows, tray menu, settings, updater
+  native/     winwatch.swift window-bounds helper
+  src/snow/   physics, rendering, scenery, figures, who's-online panel
+  src/welcome/  first-run profile window
+  src/multiplayer/  Supabase Realtime client
+docs/       GitHub Pages install page + install.sh
+scripts/    release.sh
+```
+
+## Develop
 
 ```bash
 npm install
-npm run build            # shared → dist, then desktop renderer
-npm run dev              # Vite + Electron concurrently
-npm run dev:server       # optional: multiplayer + /api/extract-avatar on :8787
-cp .env.example server/.env  # optional: GEMINI_API_KEY or OPENAI_API_KEY (mock fallback otherwise)
+npm run dev
 ```
 
-Optional renderer env (e.g. `desktop/.env`): `VITE_AVATAR_API_URL`, `VITE_MULTIPLAYER_URL`
-(both default to `http://localhost:8787`).
+You need macOS with the Xcode command-line tools (`xcode-select --install`) for the Swift helper.
 
-## Packaging (macOS dmg, arm64 + x64)
+## Release
 
-```bash
-npm run dist             # electron-builder → desktop/release/*.dmg
-```
-
-## What's implemented (MVP, Phases 1 + 2)
-
-- **Menu Bar control** — Tray-only app (`app.dock.hide()`): snow on/off, background mode
-  (transparent overlay vs. full brick winter sky), interaction mode (smart vs. passive
-  click-through), avatar editor, room picker, launch-at-login, quit.
-- **Desktop-layer overlay** — `type: 'desktop'` frameless transparent window sized to
-  `workArea` on every display change, `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false })`.
-- **Brick holiday scene (R3F)** — glossy ABS-plastic materials with clearcoat, brick-stud
-  rims, `THREE.InstancedMesh` snowfall (~420 tumbling cubes), brick Christmas trees with
-  star toppers, wrapped presents, glowing string lights, walking/idling minifigure players.
-- **Battery guard** — demand-driven render loop: 30 FPS idle cap, uncapped while
-  dragging/throwing, full pause on macOS lock screen/suspend via `powerMonitor`.
-- **Snow interactions** — click the snowbank to pack a snowball; drag one onto another to
-  stack (base → torso → head); the third tier snaps a carrot nose, coal studs, scarf and
-  top hat into a brick snowman with a pop-in animation. Drag fast and release to slingshot
-  a throw with an arcing trajectory and brick-burst snow splats on player hits.
-- **Avatar creator** — upload a photo or capture from the FaceTime camera, POST to
-  `/api/extract-avatar` (vision LLM with strict JSON schema, deterministic mock fallback),
-  preview the live rotating 3D minifigure, tweak every trait, save locally. Faces are drawn
-  programmatically onto an offscreen canvas and applied as a `THREE.CanvasTexture` on the
-  cylindrical head; hairpieces and holiday hats snap onto the head stud. The photo is held
-  in memory only and discarded immediately after extraction — never written to disk or
-  broadcast.
-- **Smart click-through** — `setIgnoreMouseEvents(true, { forward: true })` driven by R3F
-  raycast hover: snow/snowballs/players/snowmen capture clicks, empty sky passes through.
-- **Multiplayer-ready** — `desktop/src/multiplayer/useMultiplayer.ts` speaks the exact
-  message protocol `/server` implements (join/peers/pos/throw/snowman, 25-player room cap);
-  with no server reachable it degrades to a fully working local session.
-
-## Roadmap
-
-- [x] Step 1 — monorepo, AvatarTraits schema, Electron desktop-layer window + Tray
-- [x] MVP (Phases 1 + 2) — brick snow scene, avatar creator modal, snowmen, smart click-through
-- [x] Step 2 — `/server`: Socket.io rooms + stateless `/api/extract-avatar` (Gemini/OpenAI/mock)
-- [ ] Polish — shared snowmen persistence, room-scoped snowball aiming UI, packaging icons
+1. Bump `version` in `desktop/package.json`. Running copies only update to a higher version.
+2. Run `scripts/release.sh` to build the arm64 and x64 zips plus a universal DMG and publish
+   them as a GitHub release. Pass `--draft` to test first.

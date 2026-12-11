@@ -1,58 +1,28 @@
 /**
- * BrickWinter shared contracts.
+ * BrickWinter shared contracts (Electron main ⇄ renderer windows).
  *
- * The AvatarTraits JSON is the single identity object in the whole system:
- * it is produced by /api/extract-avatar (vision LLM or mock), edited in the
- * avatar creator modal, saved locally, and broadcast to multiplayer rooms.
- * It never contains or references the source photo.
+ * PlayerProfile is the only thing other players ever see: a display name,
+ * programme and the colours of your little winter figure. Nothing else about
+ * you leaves your Mac.
  */
 
-export type SkinMode = 'realistic' | 'classic-yellow';
+export type Hat = 'beanie' | 'bobble' | 'earmuffs' | 'santa';
+export const HATS: readonly Hat[] = ['beanie', 'bobble', 'earmuffs', 'santa'];
 
-export type HairStyle =
-  | 'none'
-  | 'buzz'
-  | 'short'
-  | 'bob'
-  | 'curly'
-  | 'ponytail';
-
-export type FacialHair = 'none' | 'stubble' | 'mustache' | 'goatee' | 'full-beard';
-
-export type Glasses = 'none' | 'round' | 'square' | 'aviator';
-
-export type EyebrowStyle = 'thin' | 'thick' | 'unibrow';
-
-export type MouthStyle = 'smile' | 'grin' | 'neutral' | 'open-smile';
-
-export type HolidayHat = 'none' | 'santa' | 'elf' | 'beanie' | 'antlers';
-
-export interface AvatarTraits {
-  displayName: string;
-  skinToneHex: string;
-  skinMode: SkinMode;
-  hairStyle: HairStyle;
-  hairColorHex: string;
-  facialHair: FacialHair;
-  facialHairColorHex: string;
-  glasses: Glasses;
-  glassesColorHex: string;
-  eyebrowStyle: EyebrowStyle;
-  mouthStyle: MouthStyle;
-  freckles: boolean;
-  jacketColorHex: string;
-  holidayHat: HolidayHat;
+export interface PlayerProfile {
+  name: string;
+  programme: string;
+  skinHex: string;
+  hairHex: string;
+  coatHex: string;
+  scarfHex: string;
+  hat: Hat;
 }
 
-export const SKIN_MODES: readonly SkinMode[] = ['realistic', 'classic-yellow'];
-export const HAIR_STYLES: readonly HairStyle[] = ['none', 'buzz', 'short', 'bob', 'curly', 'ponytail'];
-export const FACIAL_HAIRS: readonly FacialHair[] = ['none', 'stubble', 'mustache', 'goatee', 'full-beard'];
-export const GLASSES: readonly Glasses[] = ['none', 'round', 'square', 'aviator'];
-export const EYEBROW_STYLES: readonly EyebrowStyle[] = ['thin', 'thick', 'unibrow'];
-export const MOUTH_STYLES: readonly MouthStyle[] = ['smile', 'grin', 'neutral', 'open-smile'];
-export const HOLIDAY_HATS: readonly HolidayHat[] = ['none', 'santa', 'elf', 'beanie', 'antlers'];
-
-export const MAX_PLAYERS_PER_ROOM = 25;
+export const SKIN_TONES = ['#f6d4b8', '#eabf98', '#d39b72', '#a8704a', '#7a4d32', '#563624'];
+export const HAIR_COLOURS = ['#2a1d16', '#4a2f1b', '#8a5a2b', '#c99a4b', '#e6d3a3', '#7c7c80'];
+export const COAT_COLOURS = ['#1f3b5c', '#8c2232', '#2f5d50', '#3b3b45', '#c9a24a', '#e8e2d6', '#5a3f7a'];
+export const SCARF_COLOURS = ['#b3364a', '#2e6b58', '#c78434', '#46598c', '#e9e1cf', '#8c3f6b'];
 
 export type BackgroundMode = 'overlay' | 'full-sky';
 export type InteractionMode = 'smart' | 'passive';
@@ -61,21 +31,25 @@ export interface OverlaySettings {
   snowEnabled: boolean;
   backgroundMode: BackgroundMode;
   interactionMode: InteractionMode;
+  /** fairy lights, campus vignette and caption */
+  decorations: boolean;
   multiplayerEnabled: boolean;
+  /** 'HEC' = everyone; otherwise a 4-character private room code */
   room: string;
-  avatar: AvatarTraits | null;
+  profile: PlayerProfile | null;
 }
 
-export const DEFAULT_ROOM = 'SNOW';
+export const DEFAULT_ROOM = 'HEC';
 
 export function defaultOverlaySettings(): OverlaySettings {
   return {
     snowEnabled: true,
     backgroundMode: 'overlay',
     interactionMode: 'smart',
-    multiplayerEnabled: false,
+    decorations: true,
+    multiplayerEnabled: true,
     room: DEFAULT_ROOM,
-    avatar: null,
+    profile: null,
   };
 }
 
@@ -89,92 +63,61 @@ function hex(value: unknown, fallback: string): string {
   return typeof value === 'string' && HEX_RE.test(value) ? value.toLowerCase() : fallback;
 }
 
-function str(value: unknown, fallback: string, max = 24): string {
+function str(value: unknown, fallback: string, max: number): string {
   if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim().slice(0, max);
+  const trimmed = value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, max);
   return trimmed.length > 0 ? trimmed : fallback;
 }
 
-export const DEFAULT_AVATAR: AvatarTraits = {
-  displayName: 'Brick Buddy',
-  skinToneHex: '#f2c18a',
-  skinMode: 'realistic',
-  hairStyle: 'short',
-  hairColorHex: '#4a2f1b',
-  facialHair: 'none',
-  facialHairColorHex: '#4a2f1b',
-  glasses: 'none',
-  glassesColorHex: '#222222',
-  eyebrowStyle: 'thick',
-  mouthStyle: 'smile',
-  freckles: false,
-  jacketColorHex: '#c8102e',
-  holidayHat: 'santa',
-};
-
-/** Coerces arbitrary JSON (e.g. an LLM response) into a valid AvatarTraits. */
-export function normalizeAvatarTraits(input: unknown): AvatarTraits {
-  const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
+export function randomProfile(name = ''): PlayerProfile {
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)] as T;
   return {
-    displayName: str(raw.displayName, DEFAULT_AVATAR.displayName),
-    skinToneHex: hex(raw.skinToneHex, DEFAULT_AVATAR.skinToneHex),
-    skinMode: oneOf(raw.skinMode, SKIN_MODES, DEFAULT_AVATAR.skinMode),
-    hairStyle: oneOf(raw.hairStyle, HAIR_STYLES, DEFAULT_AVATAR.hairStyle),
-    hairColorHex: hex(raw.hairColorHex, DEFAULT_AVATAR.hairColorHex),
-    facialHair: oneOf(raw.facialHair, FACIAL_HAIRS, DEFAULT_AVATAR.facialHair),
-    facialHairColorHex: hex(raw.facialHairColorHex, DEFAULT_AVATAR.facialHairColorHex),
-    glasses: oneOf(raw.glasses, GLASSES, DEFAULT_AVATAR.glasses),
-    glassesColorHex: hex(raw.glassesColorHex, DEFAULT_AVATAR.glassesColorHex),
-    eyebrowStyle: oneOf(raw.eyebrowStyle, EYEBROW_STYLES, DEFAULT_AVATAR.eyebrowStyle),
-    mouthStyle: oneOf(raw.mouthStyle, MOUTH_STYLES, DEFAULT_AVATAR.mouthStyle),
-    freckles: typeof raw.freckles === 'boolean' ? raw.freckles : DEFAULT_AVATAR.freckles,
-    jacketColorHex: hex(raw.jacketColorHex, DEFAULT_AVATAR.jacketColorHex),
-    holidayHat: oneOf(raw.holidayHat, HOLIDAY_HATS, DEFAULT_AVATAR.holidayHat),
+    name,
+    programme: 'MBA',
+    skinHex: pick(SKIN_TONES),
+    hairHex: pick(HAIR_COLOURS),
+    coatHex: pick(COAT_COLOURS),
+    scarfHex: pick(SCARF_COLOURS),
+    hat: pick(HATS),
   };
+}
+
+/** Coerces untrusted JSON (settings file, or another player's presence) into a profile. */
+export function normalizeProfile(input: unknown): PlayerProfile | null {
+  if (typeof input !== 'object' || input === null) return null;
+  const raw = input as Record<string, unknown>;
+  const name = str(raw.name, '', 24);
+  if (!name) return null;
+  return {
+    name,
+    programme: str(raw.programme, 'MBA', 24),
+    skinHex: hex(raw.skinHex, SKIN_TONES[1]!),
+    hairHex: hex(raw.hairHex, HAIR_COLOURS[1]!),
+    coatHex: hex(raw.coatHex, COAT_COLOURS[0]!),
+    scarfHex: hex(raw.scarfHex, SCARF_COLOURS[0]!),
+    hat: oneOf(raw.hat, HATS, 'beanie'),
+  };
+}
+
+export function normalizeRoom(value: unknown): string {
+  const clean = String(value ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 4);
+  return clean.length === 4 ? clean : DEFAULT_ROOM;
 }
 
 export function normalizeOverlaySettings(input: unknown): OverlaySettings {
   const raw = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>;
   const base = defaultOverlaySettings();
+  const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
   return {
-    snowEnabled: typeof raw.snowEnabled === 'boolean' ? raw.snowEnabled : base.snowEnabled,
+    snowEnabled: bool(raw.snowEnabled, base.snowEnabled),
     backgroundMode: oneOf(raw.backgroundMode, ['overlay', 'full-sky'] as const, base.backgroundMode),
     interactionMode: oneOf(raw.interactionMode, ['smart', 'passive'] as const, base.interactionMode),
-    multiplayerEnabled:
-      typeof raw.multiplayerEnabled === 'boolean' ? raw.multiplayerEnabled : base.multiplayerEnabled,
-    room: str(raw.room, base.room, 4).toUpperCase(),
-    avatar: raw.avatar === null ? null : normalizeAvatarTraits(raw.avatar),
+    decorations: bool(raw.decorations, base.decorations),
+    multiplayerEnabled: bool(raw.multiplayerEnabled, base.multiplayerEnabled),
+    room: normalizeRoom(raw.room),
+    profile: normalizeProfile(raw.profile),
   };
-}
-
-/**
- * Deterministic mock avatar used when no vision API key is configured,
- * so the creator flow works end to end without network access.
- */
-export function mockAvatarTraits(seedText: string): AvatarTraits {
-  let h = 2166136261;
-  for (let i = 0; i < seedText.length; i += 1) {
-    h ^= seedText.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const pick = <T,>(options: readonly T[]): T => options[Math.abs(h) % options.length] as T;
-  const skins = ['#f2c18a', '#e0a878', '#b97a50', '#8d5524', '#ffdfb8'];
-  const hairs = ['#4a2f1b', '#1b1b1b', '#a46a2e', '#d9b13b', '#8a3a2a'];
-  const jackets = ['#c8102e', '#1f6f43', '#2b5ea7', '#7a3ea1', '#d9752b', '#3b3b45'];
-  return normalizeAvatarTraits({
-    displayName: 'Brick Buddy',
-    skinToneHex: skins[Math.abs(h >> 3) % skins.length],
-    skinMode: Math.abs(h >> 5) % 4 === 0 ? 'classic-yellow' : 'realistic',
-    hairStyle: pick(HAIR_STYLES.filter((s) => s !== 'none')),
-    hairColorHex: hairs[Math.abs(h >> 7) % hairs.length],
-    facialHair: pick(FACIAL_HAIRS),
-    facialHairColorHex: hairs[Math.abs(h >> 9) % hairs.length],
-    glasses: pick(GLASSES),
-    glassesColorHex: '#2b2b2b',
-    eyebrowStyle: pick(EYEBROW_STYLES),
-    mouthStyle: pick(MOUTH_STYLES),
-    freckles: Math.abs(h >> 11) % 3 === 0,
-    jacketColorHex: jackets[Math.abs(h >> 13) % jackets.length],
-    holidayHat: pick(HOLIDAY_HATS),
-  });
 }

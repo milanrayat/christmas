@@ -28,7 +28,7 @@ export default function RoomPrompt() {
       <input
         className="room-input"
         value={code}
-        placeholder="SNOW"
+        placeholder="e.g. SEC7"
         maxLength={4}
         autoFocus
         onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}

@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
 import { useSettings } from './state/hooks';
 import { SnowOverlay } from './snow/SnowOverlay';
-import AvatarModal from './avatar/AvatarModal';
+import Welcome from './welcome/Welcome';
 import RoomPrompt from './room/RoomPrompt';
 
-type Route = 'overlay' | 'avatar' | 'room';
+type Route = 'overlay' | 'welcome' | 'room';
 
 function currentRoute(): Route {
   const hash = window.location.hash.replace('#/', '').replace('#', '');
-  if (hash === 'avatar') return 'avatar';
+  if (hash === 'welcome') return 'welcome';
   if (hash === 'room') return 'room';
   return 'overlay';
 }
@@ -19,7 +19,7 @@ export default function App() {
 
   if (!settings) return null;
 
-  if (route === 'avatar') return <AvatarModal settings={settings.avatar} />;
+  if (route === 'welcome') return <Welcome profile={settings.profile} />;
   if (route === 'room') return <RoomPrompt />;
 
   return <SnowOverlay settings={settings} />;

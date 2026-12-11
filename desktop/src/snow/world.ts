@@ -1,3 +1,4 @@
+import type { PlayerProfile } from '@brickwinter/shared';
 import { COL, SnowField } from './field';
 
 /* ------------------------------------------------------------------ types */
@@ -48,6 +49,21 @@ export interface Ball {
   rot: number;
   state: BallState;
   below: Ball | null;
+  /** player id that threw it (online play) */
+  from?: string;
+  /** player id an aimed throw is meant for */
+  target?: string;
+}
+
+export interface Player {
+  id: string;
+  profile: PlayerProfile;
+  /** horizontal position as a fraction of the screen width */
+  xf: number;
+  self: boolean;
+  facing: number;
+  hitAt?: number;
+  throwAt?: number;
 }
 
 export interface Snowman {
@@ -108,6 +124,13 @@ export class SnowWorld {
   held: { kind: 'ball'; ball: Ball } | { kind: 'snowman'; man: Snowman; dx: number } | null = null;
   private trail: Array<{ x: number; y: number; t: number }> = [];
   private lastRectsAt = 0;
+
+  players: Player[] = [];
+  selfId = '';
+  /** a ball I threw hit another player's figure (aimed = sent via throwBetween) */
+  onPlayerHit?: (targetId: string, aimed: boolean) => void;
+  /** someone's ball hit my figure */
+  onSelfHit?: (fromId: string) => void;
 
   onSnowmanBuilt?: (man: Snowman) => void;
   onSnowmenChanged?: () => void;
@@ -430,6 +453,17 @@ export class SnowWorld {
             done.push(b);
             continue;
           }
+          const victim = this.hitPlayer(b);
+          if (victim) {
+            victim.hitAt = this.t;
+            this.splat(b);
+            done.push(b);
+            if (victim.self && b.from && b.from !== this.selfId) this.onSelfHit?.(b.from);
+            else if (!victim.self && b.from === this.selfId) this.onPlayerHit?.(victim.id, !!b.target);
+            continue;
+          }
+          // aimed throws fly over snowmen and windows straight to their target
+          if (b.target && b.y < this.groundTop(b.x) - 4) continue;
           const hitMan = this.snowmen.find((m) => {
             const top = this.groundTop(m.x) - (m.r[0] + m.r[1] + m.r[2]) * 1.55;
             return Math.abs(b.x - m.x) < m.r[0] && b.y > top && b.y < this.groundTop(m.x);
@@ -566,6 +600,82 @@ export class SnowWorld {
     return { x: m.x, y: this.groundTop(m.x) - m.lift };
   }
 
+  /* ------------------------------------------------------------ players */
+
+  /** Replace the visible players, keeping animation state of those that stay. */
+  setPlayers(next: Array<Omit<Player, 'facing'>>): void {
+    const old = new Map(this.players.map((p) => [p.id, p]));
+    this.players = next.map((p) => {
+      const o = old.get(p.id);
+      return { ...p, facing: o?.facing ?? (p.xf < 0.5 ? 1 : -1), hitAt: o?.hitAt, throwAt: o?.throwAt };
+    });
+  }
+
+  playerFeet(p: Player): { x: number; y: number } {
+    const x = Math.max(20, Math.min(this.W - 20, p.xf * this.W));
+    return { x, y: this.groundTop(x) + 5 };
+  }
+
+  playerChest(p: Player): { x: number; y: number } {
+    const f = this.playerFeet(p);
+    return { x: f.x, y: f.y - 26 };
+  }
+
+  private playerAt(x: number, y: number): Player | null {
+    for (const p of this.players) {
+      const f = this.playerFeet(p);
+      if (Math.abs(x - f.x) < 15 && y < f.y + 2 && y > f.y - 56) return p;
+    }
+    return null;
+  }
+
+  /**
+   * An aimed throw from one player to another. Either end may be off screen
+   * (not among the visible figures): the ball then enters from, or leaves
+   * through, the nearest side.
+   */
+  throwBetween(fromId: string, toId: string): void {
+    const from = this.players.find((p) => p.id === fromId);
+    const to = this.players.find((p) => p.id === toId);
+    let start: { x: number; y: number };
+    if (from) {
+      const c = this.playerChest(from);
+      start = { x: c.x, y: c.y - 14 };
+      from.throwAt = this.t;
+      if (to) from.facing = this.playerFeet(to).x >= c.x ? 1 : -1;
+    } else {
+      const side = to && this.playerFeet(to).x > this.W / 2 ? -1 : 1;
+      start = { x: side < 0 ? -30 : this.W + 30, y: this.H * 0.45 };
+    }
+    const end = to ? this.playerChest(to) : { x: start.x < this.W / 2 ? this.W + 80 : -80, y: this.H * 0.35 };
+    const dx = end.x - start.x;
+    const T = Math.max(0.55, Math.min(1.3, Math.abs(dx) / 750));
+    const vx = dx / T;
+    const vy = (end.y - start.y - 0.5 * G * T * T) / T;
+    this.balls.push({
+      id: nextId++,
+      x: start.x,
+      y: start.y,
+      vx,
+      vy,
+      r: 6,
+      rot: 0,
+      state: 'flying',
+      below: null,
+      from: fromId,
+      target: toId,
+    });
+  }
+
+  private hitPlayer(b: Ball): Player | null {
+    for (const p of this.players) {
+      if (b.from && p.id === b.from) continue;
+      const c = this.playerChest(p);
+      if ((b.x - c.x) ** 2 + (b.y - c.y) ** 2 < (14 + b.r) ** 2) return p;
+    }
+    return null;
+  }
+
   /* --------------------------------------------------------- hit tests */
 
   coveredByWindow(x: number, y: number): boolean {
@@ -599,14 +709,22 @@ export class SnowWorld {
   interactiveAt(x: number, y: number): 'drift' | 'object' | null {
     if (this.held) return 'object';
     if (this.coveredByWindow(x, y)) return null;
-    if (this.ballAt(x, y) || this.snowmanAt(x, y)) return 'object';
+    if (this.ballAt(x, y) || this.snowmanAt(x, y) || this.playerAt(x, y)) return 'object';
     return this.onDrift(x, y) ? 'drift' : null;
   }
 
   /* ----------------------------------------------------------- pointer */
 
+  /** Set by the overlay: called when the user clicks another player's figure. */
+  onPlayerClicked?: (id: string) => void;
+
   pointerDown(x: number, y: number): boolean {
     this.trail = [{ x, y, t: this.t }];
+    const person = this.playerAt(x, y);
+    if (person) {
+      if (!person.self) this.onPlayerClicked?.(person.id);
+      return false;
+    }
     const ball = this.ballAt(x, y);
     if (ball) {
       ball.state = 'held';
@@ -703,6 +821,12 @@ export class SnowWorld {
       b.vx = vx * k;
       b.vy = vy * k;
       b.state = 'flying';
+      b.from = this.selfId || undefined;
+      const me = this.players.find((p) => p.self);
+      if (me) {
+        me.throwAt = this.t;
+        me.facing = vx >= 0 ? 1 : -1;
+      }
     } else {
       b.vx = vx * 0.3;
       b.vy = Math.min(0, vy * 0.2);

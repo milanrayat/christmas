@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrickWinter: snow on your Mac</title>
+<meta name="description" content="Gentle snow on your Mac desktop. Roll snowballs, build snowmen and have snowball fights with your HEC classmates.">
+<meta property="og:title" content="BrickWinter: snow on your Mac">
+<meta property="og:description" content="Snow that piles up on your windows, snowmen, and snowball fights with classmates.">
+<meta property="og:image" content="preview.jpg">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --ink: #eef3fb;
+    --muted: #a9b6cf;
+    --glass: rgba(255, 255, 255, 0.07);
+    --line: rgba(255, 255, 255, 0.14);
+    --accent: #ffd690;
+  }
+  * { box-sizing: border-box; }
+  html { background: #0b1430; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    color: var(--ink);
+    background: linear-gradient(#0b1430 0%, #17264a 45%, #2b3f69 100%) fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+  #snow { position: fixed; inset: 0; pointer-events: none; }
+  main { position: relative; max-width: 760px; margin: 0 auto; padding: 64px 24px 80px; }
+  header { text-align: center; }
+  header img.icon { width: 112px; height: 112px; filter: drop-shadow(0 10px 30px rgba(0,0,0,.4)); }
+  h1 {
+    margin: 10px 0 6px;
+    font: 500 46px/1.1 "Didot", "Bodoni 72", "Times New Roman", serif;
+    letter-spacing: 0.5px;
+  }
+  .tag { margin: 0 auto; max-width: 520px; color: var(--muted); font-size: 18px; }
+  .place { margin-top: 14px; font: 500 12px/1 "Didot", "Bodoni 72", serif; letter-spacing: 3px; color: var(--accent); }
+  .preview {
+    display: block; width: 100%; margin: 40px 0 44px;
+    border-radius: 14px; border: 1px solid var(--line);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .45);
+  }
+  h2 { font-size: 22px; margin: 0 0 18px; font-weight: 650; }
+  section {
+    background: var(--glass); border: 1px solid var(--line); border-radius: 18px;
+    padding: 28px 28px 24px; margin-bottom: 22px;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: s; }
+  ol.steps > li { counter-increment: s; position: relative; padding-left: 46px; margin-bottom: 20px; }
+  ol.steps > li::before {
+    content: counter(s); position: absolute; left: 0; top: -2px;
+    width: 30px; height: 30px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; font-size: 14px;
+    background: var(--ink); color: #17264a;
+  }
+  kbd {
+    font: 600 13px -apple-system, sans-serif; padding: 2px 7px; border-radius: 6px;
+    background: rgba(255,255,255,.12); border: 1px solid var(--line); border-bottom-width: 2px;
+  }
+  .cmd {
+    display: flex; align-items: center; gap: 10px; margin-top: 10px;
+    background: #0a1020; border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 16px;
+  }
+  .cmd code {
+    flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap;
+    font: 14px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: #d8e4ff;
+  }
+  button.copy {
+    flex-shrink: 0; font: 600 14px -apple-system, sans-serif; cursor: pointer;
+    padding: 9px 16px; border: 0; border-radius: 9px; background: var(--ink); color: #17264a;
+  }
+  button.copy.done { background: #7ddc8f; }
+  .hint { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+  ul.features { margin: 0; padding-left: 20px; }
+  ul.features li { margin-bottom: 8px; }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details ol { padding-left: 20px; color: var(--ink); }
+  details li { margin-bottom: 8px; }
+  a { color: var(--accent); }
+  .btn-dmg {
+    display: inline-block; margin: 14px 0 6px; padding: 10px 18px; border-radius: 10px;
+    border: 1px solid var(--line); background: rgba(255,255,255,.08); color: var(--ink);
+    text-decoration: none; font-weight: 600;
+  }
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 36px; }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <header>
+    <img class="icon" src="icon.png" alt="">
+    <h1>BrickWinter</h1>
+    <p class="tag">Gentle snow on your Mac desktop. It piles up on your windows, and you can roll snowmen and snowball-fight your classmates.</p>
+    <div class="place">JOUY-EN-JOSAS · HEC PARIS MBA</div>
+  </header>
+
+  <img class="preview" src="preview.jpg" alt="Winter night scene of a snowy château with lit windows, a frozen pond and snow falling">
+
+  <section>
+    <h2>Install in one minute</h2>
+    <ol class="steps">
+      <li>Open <b>Terminal</b>: press <kbd>⌘</kbd> <kbd>Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</li>
+      <li>Copy this line and paste it into Terminal (<kbd>⌘</kbd> <kbd>V</kbd>):
+        <div class="cmd">
+          <code id="cmd">curl -fsSL https://milanrayat.github.io/christmas/install.sh | bash</code>
+          <button class="copy" id="copy">Copy</button>
+        </div>
+      </li>
+      <li>Press <kbd>Return</kbd>. When it says <i>Done</i>, pick your name, colours and hat, and let it snow.
+        <p class="hint">Look for the ❄ in your menu bar (top right) for all the settings. The same line also updates BrickWinter later.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>What you can do</h2>
+    <ul class="features">
+      <li><b>Real snow.</b> It drifts down, settles on top of your open windows and slides off when you move them.</li>
+      <li><b>Snowmen.</b> Press on the snow at the bottom and drag sideways to roll a snowball, then stack three.</li>
+      <li><b>Snowball fights.</b> See who else at HEC is in the snow, and click a classmate to throw. They get it on their screen.</li>
+      <li><b>Winter Night.</b> Swap your wallpaper for a snowy château by a frozen pond (❄ menu → Scene).</li>
+    </ul>
+    <p class="hint">Only the name, programme and look you choose are shared with other players. You can turn online play off in the ❄ menu.</p>
+  </section>
+
+  <section>
+    <h2>Prefer a normal download?</h2>
+    <p>BrickWinter is a free student project and isn't registered with Apple, so a browser download needs one extra click the first time.</p>
+    <a class="btn-dmg" href="https://github.com/milanrayat/christmas/releases/latest/download/BrickWinter.dmg">Download BrickWinter.dmg</a>
+    <details>
+      <summary>How to open it the first time</summary>
+      <ol>
+        <li>Open the downloaded <b>BrickWinter.dmg</b> and drag <b>BrickWinter</b> into <b>Applications</b>.</li>
+        <li>Open <b>Applications</b> and double-click <b>BrickWinter</b>. macOS will say it can't check it. Click <b>Done</b> (or <b>Cancel</b>).</li>
+        <li>Open <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b> next to "BrickWinter was blocked".</li>
+        <li>Confirm with your Mac password or Touch ID. From then on it opens normally.</li>
+      </ol>
+    </details>
+  </section>
+
+  <section>
+    <h2>Uninstall</h2>
+    <p style="margin:0">Click the ❄ in the menu bar → <b>Quit BrickWinter</b>, then drag <b>BrickWinter</b> from Applications to the Bin.</p>
+  </section>
+
+  <footer>A student project, made with snow at HEC Paris · <a href="https://github.com/milanrayat/christmas">Source on GitHub</a></footer>
+</main>
+
+<script>
+  const btn = document.getElementById('copy');
+  btn.addEventListener('click', async () => {
+    const text = document.getElementById('cmd').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('cmd'));
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+      document.execCommand('copy');
+    }
+    btn.textContent = 'Copied ✓';
+    btn.classList.add('done');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 2200);
+  });
+
+  // a little snow
+  const cv = document.getElementById('snow');
+  const g = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W, H, flakes;
+  function size() {
+    const d = Math.min(2, devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    cv.width = W * d; cv.height = H * d; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    g.setTransform(d, 0, 0, d, 0, 0);
+    flakes = Array.from({ length: Math.round(W * H / 9000) }, () => ({
+      x: Math.random() * W, y: Math.random() * H, r: .6 + Math.random() * 2.2, p: Math.random() * 6.28,
+    }));
+  }
+  size(); addEventListener('resize', size);
+  function frame(t) {
+    g.clearRect(0, 0, W, H);
+    for (const f of flakes) {
+      if (!reduce) { f.y += .25 + f.r * .35; f.x += Math.sin(t / 1300 + f.p) * .3; }
+      if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+      g.globalAlpha = .35 + f.r / 4;
+      g.fillStyle = '#fff';
+      g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill();
+    }
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>

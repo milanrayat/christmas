@@ -1,13 +1,16 @@
-import { app, BrowserWindow, ipcMain, screen, Tray, Menu, powerMonitor, nativeImage } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, Tray, Menu, powerMonitor, nativeImage, Notification } from 'electron';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
 import readline from 'node:readline';
 import {
+  DEFAULT_ROOM,
   defaultOverlaySettings,
   normalizeOverlaySettings,
+  normalizeRoom,
   type OverlaySettings,
 } from '@brickwinter/shared';
+import { findUpdate, installUpdate, type LatestRelease } from './updater';
 import { loadSettings, saveSettings } from './settings';
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -19,6 +22,8 @@ let roomWindow: BrowserWindow | null = null;
 let settings: OverlaySettings = defaultOverlaySettings();
 
 const isMac = process.platform === 'darwin';
+let quitting = false;
+let update: LatestRelease | null = null;
 
 /*
  * Window level. A `type: 'desktop'` window sits *below* Finder's desktop-icon
@@ -55,7 +60,8 @@ function sendWindows(): void {
 
 function startWinwatch(): void {
   if (!isMac || winwatch) return;
-  const bin = path.join(__dirname, 'winwatch');
+  // packaged: executables can't run from inside app.asar, so it is unpacked
+  const bin = path.join(__dirname, 'winwatch').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
   if (!existsSync(bin)) {
     console.warn('winwatch helper missing: snow will not pile on windows (run npm run build:native)');
     return;
@@ -182,7 +188,7 @@ function createCompactWindow(route: string, width: number, height: number): Brow
   if (target.url) void win.loadURL(target.url);
   else if (target.file) void win.loadFile(target.file, { hash: route.replace('#', '') });
   win.on('close', (event) => {
-    if ((win as BrowserWindow & { __hiding?: boolean }).__hiding) return;
+    if (quitting) return;
     event.preventDefault();
     win.hide();
   });
@@ -190,7 +196,7 @@ function createCompactWindow(route: string, width: number, height: number): Brow
 }
 
 function showEditor(): void {
-  if (!editorWindow) editorWindow = createCompactWindow('#/avatar', 400, 620);
+  if (!editorWindow) editorWindow = createCompactWindow('#/welcome', 420, 596);
   editorWindow.show();
   editorWindow.focus();
 }
@@ -225,79 +231,125 @@ function applySettings(next: Partial<OverlaySettings>): OverlaySettings {
 
 function buildTrayMenu(): void {
   if (!tray) return;
+  const p = settings.profile;
+  const privateRoom = settings.room !== DEFAULT_ROOM;
   const menu = Menu.buildFromTemplate([
     {
-      label: `Snow Scene: ${settings.snowEnabled ? 'On' : 'Off'}`,
+      label: p ? `❄  ${p.name} · ${p.programme}` : 'Set Up Your Profile…',
+      enabled: !p,
+      click: showEditor,
+    },
+    ...(update
+      ? ([{ label: `Install Update ${update.version}…`, click: () => void runUpdate() }] as const)
+      : []),
+    { type: 'separator' },
+    {
+      label: 'Snow',
       type: 'checkbox',
       checked: settings.snowEnabled,
       click: () => void applySettings({ snowEnabled: !settings.snowEnabled }),
     },
-    { type: 'separator' },
-    { label: 'Background Mode', enabled: false },
     {
-      label: 'Overlay on My Wallpaper',
+      label: 'Decorations',
+      type: 'checkbox',
+      checked: settings.decorations,
+      click: () => void applySettings({ decorations: !settings.decorations }),
+    },
+    { type: 'separator' },
+    { label: 'Scene', enabled: false },
+    {
+      label: 'Snow on My Wallpaper',
       type: 'radio',
       checked: settings.backgroundMode === 'overlay',
       click: () => void applySettings({ backgroundMode: 'overlay' }),
     },
     {
-      label: 'Full Brick Winter Sky',
+      label: 'Winter Night at Jouy-en-Josas',
       type: 'radio',
       checked: settings.backgroundMode === 'full-sky',
       click: () => void applySettings({ backgroundMode: 'full-sky' }),
     },
     { type: 'separator' },
-    { label: 'Interaction Mode', enabled: false },
     {
-      label: 'Smart Interactive',
-      type: 'radio',
+      label: 'Play in the Snow (click snow & players)',
+      type: 'checkbox',
       checked: settings.interactionMode === 'smart',
-      click: () => void applySettings({ interactionMode: 'smart' }),
-    },
-    {
-      label: 'Passive Click-Through',
-      type: 'radio',
-      checked: settings.interactionMode === 'passive',
-      click: () => void applySettings({ interactionMode: 'passive' }),
+      click: () =>
+        void applySettings({ interactionMode: settings.interactionMode === 'smart' ? 'passive' : 'smart' }),
     },
     { type: 'separator' },
-    { label: 'Edit My Brick Avatar…', click: showEditor },
-    { type: 'separator' },
     {
-      label: 'Multiplayer Room',
+      label: 'Snowball Fights Online',
+      type: 'checkbox',
+      checked: settings.multiplayerEnabled,
+      click: () => void applySettings({ multiplayerEnabled: !settings.multiplayerEnabled }),
+    },
+    {
+      label: "Who's Online…",
+      enabled: settings.multiplayerEnabled && !!p,
+      click: () => overlayWindow?.webContents.send('overlay:show-players'),
+    },
+    {
+      label: privateRoom ? `Room: Private (${settings.room})` : 'Room: Everyone at HEC',
       submenu: [
         {
-          label: settings.multiplayerEnabled ? 'Online' : 'Offline',
-          enabled: false,
-        },
-        {
-          label: 'Default Public Room (SNOW)',
+          label: 'Everyone at HEC',
           type: 'radio',
-          checked: settings.room === 'SNOW',
-          click: () => void applySettings({ room: 'SNOW' }),
+          checked: !privateRoom,
+          click: () => void applySettings({ room: DEFAULT_ROOM }),
         },
-        {
-          label: 'Join or Create 4-Letter Private Room…',
-          click: showRoomPicker,
-        },
+        ...(privateRoom
+          ? ([{ label: `Private room ${settings.room}`, type: 'radio', checked: true }] as const)
+          : []),
+        { label: 'Join or Create a Private Room…', click: showRoomPicker },
       ],
     },
     { type: 'separator' },
+    { label: 'Edit My Look…', click: showEditor },
+    { label: 'Check for Updates…', click: () => void checkUpdates(true) },
     {
       label: 'Launch at Login',
       type: 'checkbox',
       checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) =>
-        app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }),
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }),
     },
-    {
-      label: 'Quit BrickWinter',
-      click: () => {
-        app.quit();
-      },
-    },
+    { type: 'separator' },
+    { label: `Quit BrickWinter ${app.getVersion()}`, click: () => app.quit() },
   ]);
   tray.setContextMenu(menu);
+}
+
+async function checkUpdates(interactive: boolean): Promise<void> {
+  try {
+    update = await findUpdate();
+  } catch {
+    update = null;
+  }
+  buildTrayMenu();
+  if (update && !interactive && Notification.isSupported()) {
+    new Notification({ title: 'BrickWinter update', body: `Version ${update.version} is ready — open the ❄ menu to install.` }).show();
+  }
+  if (!interactive) return;
+  if (!update) {
+    await dialog.showMessageBox({ message: 'BrickWinter is up to date.', detail: `You have version ${app.getVersion()}.` });
+    return;
+  }
+  await runUpdate();
+}
+
+async function runUpdate(): Promise<void> {
+  if (!update) return;
+  const r = await dialog.showMessageBox({
+    message: `Install BrickWinter ${update.version}?`,
+    detail: 'It downloads in a few seconds and reopens by itself.',
+    buttons: ['Install', 'Later'],
+  });
+  if (r.response !== 0) return;
+  try {
+    await installUpdate(update);
+  } catch (error) {
+    await dialog.showMessageBox({ type: 'warning', message: 'Update failed', detail: String(error) });
+  }
 }
 
 function createTray(): void {
@@ -325,14 +377,19 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('room:submit', (_event, code: string) => {
-    const clean = String(code ?? '')
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '')
-      .slice(0, 4);
-    if (clean.length !== 4) return { ok: false as const, error: 'Room code must be 4 letters/digits.' };
+    const clean = normalizeRoom(code);
+    if (clean === DEFAULT_ROOM) return { ok: false as const, error: 'Room code must be 4 letters/digits.' };
     const next = applySettings({ room: clean, multiplayerEnabled: true });
     return { ok: true as const, room: next.room };
   });
+  ipcMain.handle('app:login-item', (_event, on: boolean) => {
+    app.setLoginItemSettings({ openAtLogin: !!on, openAsHidden: true });
+    buildTrayMenu();
+  });
+  ipcMain.handle('app:info', () => ({
+    version: app.getVersion(),
+    openAtLogin: app.getLoginItemSettings().openAtLogin,
+  }));
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -351,6 +408,9 @@ if (!gotLock) {
     overlayWindow = createOverlayWindow();
     startWinwatch();
     updateCursorFeed();
+    if (!settings.profile) showEditor();
+    setTimeout(() => void checkUpdates(false), 15_000);
+    setInterval(() => void checkUpdates(false), 6 * 60 * 60 * 1000);
 
     screen.on('display-metrics-changed', repositionOverlay);
     screen.on('display-removed', repositionOverlay);
@@ -359,6 +419,10 @@ if (!gotLock) {
     powerMonitor.on('unlock-screen', () => broadcast('power:state', 'unlocked'));
     powerMonitor.on('suspend', () => broadcast('power:state', 'locked'));
     powerMonitor.on('resume', () => broadcast('power:state', 'unlocked'));
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
   });
 
   app.on('will-quit', () => {

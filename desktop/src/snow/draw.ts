@@ -1,25 +1,7 @@
 import { COL, type SnowField } from './field';
 import type { Ball, SnowWorld, Snowman } from './world';
-
-/* ---------------------------------------------------------------- helpers */
-
-function canvas(w: number, h: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.ceil(w));
-  c.height = Math.max(1, Math.ceil(h));
-  return c;
-}
-
-function mulberry(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+import { canvas, mulberry, paintCampus, Decorations } from './scenery';
+import { drawFigure } from './figure';
 
 /* ---------------------------------------------------------------- sprites */
 
@@ -105,165 +87,6 @@ class FlakeSprites {
     this.crystals.set(key, c);
     return c;
   }
-}
-
-/* ------------------------------------------------------------- background */
-
-function ridge(rng: () => number, W: number, base: number, amp: number, rough: number): number[] {
-  const pts: number[] = [];
-  const p = [rng() * 10, rng() * 10, rng() * 10, rng() * 10];
-  for (let x = 0; x <= W + 8; x += 8) {
-    const y =
-      base -
-      amp *
-        (0.55 * Math.sin(x / (420 * rough) + p[0]!) +
-          0.3 * Math.sin(x / (190 * rough) + p[1]!) +
-          0.15 * Math.abs(Math.sin(x / (77 * rough) + p[2]!)) +
-          0.08 * Math.sin(x / (23 * rough) + p[3]!));
-    pts.push(y);
-  }
-  return pts;
-}
-
-function fillRidge(g: CanvasRenderingContext2D, pts: number[], H: number, fill: string | CanvasGradient): void {
-  g.beginPath();
-  g.moveTo(0, H);
-  pts.forEach((y, i) => g.lineTo(i * 8, y));
-  g.lineTo((pts.length - 1) * 8, H);
-  g.closePath();
-  g.fillStyle = fill;
-  g.fill();
-}
-
-function pine(g: CanvasRenderingContext2D, x: number, y: number, h: number, color: string): void {
-  g.fillStyle = color;
-  const tiers = 4;
-  for (let i = 0; i < tiers; i += 1) {
-    const ty = y - (h * i) / tiers - h * 0.12;
-    const w = (h * 0.42 * (tiers - i)) / tiers + h * 0.06;
-    g.beginPath();
-    g.moveTo(x, ty - h * 0.42);
-    g.lineTo(x - w, ty);
-    g.lineTo(x + w, ty);
-    g.closePath();
-    g.fill();
-  }
-  g.fillRect(x - h * 0.03, y - h * 0.14, h * 0.06, h * 0.14);
-}
-
-/** Twilight landscape for the "Full Winter Sky" mode, drawn once per size. */
-export function paintSky(W: number, H: number, dpr: number): HTMLCanvasElement {
-  const c = canvas(W * dpr, H * dpr);
-  const g = c.getContext('2d')!;
-  g.scale(dpr, dpr);
-  const rng = mulberry(7);
-
-  const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#0a1229');
-  sky.addColorStop(0.42, '#18284b');
-  sky.addColorStop(0.72, '#33476f');
-  sky.addColorStop(1, '#5d6f95');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, W, H);
-
-  for (let i = 0; i < (W * H) / 5200; i += 1) {
-    const y = Math.pow(rng(), 1.6) * H * 0.62;
-    g.globalAlpha = (0.25 + rng() * 0.6) * (1 - y / (H * 0.7));
-    g.fillStyle = rng() < 0.15 ? '#ffe9c4' : '#ffffff';
-    g.beginPath();
-    g.arc(rng() * W, y, 0.35 + rng() * 0.9, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.globalAlpha = 1;
-
-  // Moon with a wide, soft halo
-  const mx = W * 0.79;
-  const my = H * 0.17;
-  const halo = g.createRadialGradient(mx, my, 10, mx, my, 220);
-  halo.addColorStop(0, 'rgba(255,244,222,0.28)');
-  halo.addColorStop(0.3, 'rgba(220,228,255,0.08)');
-  halo.addColorStop(1, 'rgba(220,228,255,0)');
-  g.fillStyle = halo;
-  g.fillRect(mx - 240, my - 240, 480, 480);
-  const disk = g.createRadialGradient(mx - 7, my - 8, 2, mx, my, 27);
-  disk.addColorStop(0, '#fffaf0');
-  disk.addColorStop(1, '#e9dfcb');
-  g.fillStyle = disk;
-  g.beginPath();
-  g.arc(mx, my, 26, 0, Math.PI * 2);
-  g.fill();
-
-  // Three ranges, cooler and hazier with distance
-  const far = ridge(rng, W, H * 0.6, H * 0.11, 1.3);
-  fillRidge(g, far, H, '#2c3e63');
-  const snowcap = g.createLinearGradient(0, H * 0.45, 0, H * 0.66);
-  snowcap.addColorStop(0, 'rgba(214,226,248,0.35)');
-  snowcap.addColorStop(1, 'rgba(214,226,248,0)');
-  fillRidge(g, far, H, snowcap);
-  const mist = g.createLinearGradient(0, H * 0.58, 0, H * 0.75);
-  mist.addColorStop(0, 'rgba(150,170,215,0)');
-  mist.addColorStop(1, 'rgba(150,170,215,0.22)');
-  g.fillStyle = mist;
-  g.fillRect(0, H * 0.55, W, H * 0.25);
-
-  const mid = ridge(rng, W, H * 0.73, H * 0.06, 0.9);
-  fillRidge(g, mid, H, '#233456');
-
-  // a small cabin with a warm window on the middle range
-  const cx = Math.round(W * 0.27);
-  const cy = (mid[Math.round(cx / 8)] ?? H * 0.73) + 6;
-  const glow = g.createRadialGradient(cx, cy - 8, 1, cx, cy - 8, 60);
-  glow.addColorStop(0, 'rgba(255,196,110,0.35)');
-  glow.addColorStop(1, 'rgba(255,196,110,0)');
-  g.fillStyle = glow;
-  g.fillRect(cx - 60, cy - 70, 120, 120);
-  g.fillStyle = '#17233d';
-  g.fillRect(cx - 14, cy - 15, 28, 16);
-  g.beginPath();
-  g.moveTo(cx - 18, cy - 14);
-  g.lineTo(cx, cy - 28);
-  g.lineTo(cx + 18, cy - 14);
-  g.closePath();
-  g.fill();
-  g.fillStyle = 'rgba(238,244,255,0.85)';
-  g.beginPath();
-  g.moveTo(cx - 19, cy - 13);
-  g.lineTo(cx, cy - 29);
-  g.lineTo(cx + 19, cy - 13);
-  g.lineTo(cx + 15, cy - 13);
-  g.lineTo(cx, cy - 25);
-  g.lineTo(cx - 15, cy - 13);
-  g.closePath();
-  g.fill();
-  g.fillStyle = '#ffcc7a';
-  g.fillRect(cx - 7, cy - 10, 6, 5);
-  g.fillRect(cx + 3, cy - 10, 6, 5);
-
-  const near = ridge(rng, W, H * 0.84, H * 0.035, 0.7);
-  // moonlit snowfield in the foreground
-  const field = g.createLinearGradient(0, H * 0.78, 0, H);
-  field.addColorStop(0, '#8e9fc0');
-  field.addColorStop(0.35, '#b4c1da');
-  field.addColorStop(1, '#dbe3f0');
-  fillRidge(g, near, H, field);
-  for (let x = rng() * 30; x < W; x += 18 + rng() * 60) {
-    if (Math.abs(x - cx) < 40 && rng() < 0.9) continue;
-    const h = 22 + rng() * 34;
-    const py = (near[Math.round(x / 8)] ?? H * 0.84) + 4;
-    pine(g, x, py, h, rng() < 0.5 ? '#14203a' : '#1a2742');
-    // a dusting of snow on the boughs
-    g.fillStyle = 'rgba(225,233,247,0.55)';
-    for (let i = 0; i < 4; i += 1) {
-      const ty = py - (h * i) / 4 - h * 0.12 - h * 0.42;
-      g.beginPath();
-      g.moveTo(x, ty);
-      g.lineTo(x - h * 0.07, ty + h * 0.1);
-      g.lineTo(x + h * 0.07, ty + h * 0.1);
-      g.closePath();
-      g.fill();
-    }
-  }
-  return c;
 }
 
 /* ----------------------------------------------------------- snow fields */
@@ -531,6 +354,8 @@ export class SnowRenderer {
   private sky: HTMLCanvasElement | null = null;
   private pileLayer: HTMLCanvasElement | null = null;
   private pileDrawnAt = -1;
+  private decor: Decorations;
+  decorations = true;
 
   constructor(
     private cv: HTMLCanvasElement,
@@ -538,6 +363,7 @@ export class SnowRenderer {
     private fullSky: boolean,
   ) {
     this.g = cv.getContext('2d')!;
+    this.decor = new Decorations(dpr);
     this.sprites = new FlakeSprites(dpr, !fullSky);
     this.powder = new FlakeSprites(dpr, false);
   }
@@ -554,6 +380,7 @@ export class SnowRenderer {
     this.cv.height = Math.round(H * this.dpr);
     this.sky = null;
     this.pileLayer = null;
+    this.decor.resize(W, H);
   }
 
   clear(): void {
@@ -594,7 +421,7 @@ export class SnowRenderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     if (this.fullSky) {
-      if (!this.sky) this.sky = paintSky(W, H, this.dpr);
+      if (!this.sky) this.sky = paintCampus(W, H, this.dpr);
       g.drawImage(this.sky, 0, 0, W, H);
       // a few stars breathe
       for (let i = 0; i < 18; i += 1) {
@@ -617,6 +444,9 @@ export class SnowRenderer {
       g.drawImage(s, f.sx - d / 2, f.y - d / 2, d, d);
     }
     g.globalAlpha = 1;
+
+    const groundTop = (x: number) => w.groundTop(x);
+    if (this.decorations) this.decor.drawBack(g, groundTop, w.t, !this.fullSky);
 
     const busy = w.held !== null || w.clumps.length > 0;
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -643,6 +473,17 @@ export class SnowRenderer {
     for (const m of w.snowmen) {
       const base = w.snowmanBase(m);
       drawSnowman(g, m, base.x, base.y, w.t);
+    }
+    for (const p of w.players) {
+      const f = w.playerFeet(p);
+      drawFigure(g, p.profile, f.x, f.y, 1, {
+        now: w.t,
+        facing: p.facing,
+        hitAt: p.hitAt,
+        throwAt: p.throwAt,
+        label: p.self ? 'You' : p.profile.name,
+        highlight: p.self,
+      });
     }
     const order = [...w.balls].sort((a, b) => (a.state === 'held' ? 1 : 0) - (b.state === 'held' ? 1 : 0));
     for (const b of order) drawBall(g, b);
@@ -673,5 +514,10 @@ export class SnowRenderer {
       }
     }
     g.globalAlpha = 1;
+
+    if (this.decorations) {
+      this.decor.drawFront(g, w.t);
+      this.decor.caption(g, 22, w.groundTop(150) - 12, !this.fullSky);
+    }
   }
 }

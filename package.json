@@ -5,8 +5,7 @@
   "description": "macOS desktop-layer brick holiday wallpaper with photo-matched minifigure avatars and multiplayer snowball fights",
   "workspaces": [
     "shared",
-    "desktop",
-    "server"
+    "desktop"
   ],
   "engines": {
     "node": ">=20"
@@ -20,16 +19,14 @@
     "dev": "concurrently -k \"npm run dev:renderer\" \"npm run dev:electron\"",
     "dev:renderer": "npm run dev --workspace desktop",
     "dev:electron": "npm run dev:electron --workspace desktop",
-    "dev:server": "npm run dev --workspace server",
     "build": "npm run build --workspace shared && npm run build --workspace desktop",
     "pretypecheck": "npm run build --workspace shared",
-    "typecheck": "npm run typecheck --workspace shared && npm run typecheck --workspace desktop && npm run typecheck --workspace server",
+    "typecheck": "npm run typecheck --workspace shared && npm run typecheck --workspace desktop",
     "dist": "npm run build && npm run dist --workspace desktop"
   },
   "allowScripts": {
     "electron@33.4.11": true,
     "esbuild@0.21.5": true,
-    "fsevents@2.3.3": true,
-    "esbuild@0.28.2": true
+    "fsevents@2.3.3": true
   }
 }

@@ -32,6 +32,14 @@ const api = {
     ipcRenderer.on('world:cursor', listener);
     return () => ipcRenderer.removeListener('world:cursor', listener);
   },
+  /** Tray asked the overlay to open the who's-online panel. */
+  onShowPlayers: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('overlay:show-players', listener);
+    return () => ipcRenderer.removeListener('overlay:show-players', listener);
+  },
+  setLaunchAtLogin: (on: boolean): Promise<void> => ipcRenderer.invoke('app:login-item', on),
+  appInfo: (): Promise<{ version: string; openAtLogin: boolean }> => ipcRenderer.invoke('app:info'),
   closeEditor: (): Promise<void> => ipcRenderer.invoke('editor:close'),
   submitRoom: (code: string): Promise<{ ok: boolean; room?: string; error?: string }> =>
     ipcRenderer.invoke('room:submit', code),

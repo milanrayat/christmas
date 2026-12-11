@@ -1,35 +1,34 @@
 {
   "name": "@brickwinter/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "dev:electron": "tsc -p tsconfig.node.json && npm run build:native && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
-    "build": "tsc -p tsconfig.node.json && npm run build:native && vite build",
+    "dev:electron": "npm run build:main && npm run build:native && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .",
+    "build": "npm run build:main && npm run build:native && vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "dist": "npm run build && electron-builder",
-    "build:native": "node -e \"process.exit(process.platform==='darwin'?0:1)\" && mkdir -p dist-electron && swiftc -O native/winwatch.swift -o dist-electron/winwatch || echo 'winwatch skipped (needs macOS + swiftc): snow will not pile on windows'"
-  },
-  "dependencies": {
-    "@brickwinter/shared": "*",
-    "@react-three/drei": "^9.114.0",
-    "@react-three/fiber": "^8.17.10",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "socket.io-client": "^4.8.0",
-    "three": "^0.169.0"
+    "dist": "npm run build && electron-builder --mac",
+    "build:native": "node -e \"process.exit(process.platform==='darwin'?0:1)\" && mkdir -p dist-electron/native && swiftc -O -target arm64-apple-macos12 native/winwatch.swift -o dist-electron/native/winwatch-arm64 && swiftc -O -target x86_64-apple-macos12 native/winwatch.swift -o dist-electron/native/winwatch-x64 && lipo -create dist-electron/native/winwatch-arm64 dist-electron/native/winwatch-x64 -output dist-electron/winwatch && rm -rf dist-electron/native || echo 'winwatch skipped (needs macOS + Xcode tools): snow will not pile on windows'",
+    "icon": "swift scripts/make-icon.swift build/icon-1024.png",
+    "build:main": "tsc --noEmit -p tsconfig.node.json && esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --target=node20 --external:electron --outdir=dist-electron --log-level=warning"
   },
   "devDependencies": {
+    "@brickwinter/shared": "*",
+    "@supabase/realtime-js": "^2.120.0",
     "@types/node": "^22.7.5",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.1",
-    "@types/three": "^0.169.0",
     "@vitejs/plugin-react": "^4.3.2",
     "cross-env": "^7.0.3",
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8",
+    "esbuild": "^0.21.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "typescript": "^5.6.0",
     "vite": "^5.4.9"
-  }
+  },
+  "description": "Snow on your Mac desktop, with classmates to snowball-fight.",
+  "author": "Milan Rayat"
 }
