@@ -22,7 +22,8 @@ or see the [install page](https://milanrayat.github.io/christmas/).
 - **Window level:** the overlay sits just above Finder's desktop icons and below every app
   window. It captures the mouse only over snow, figures and its own UI.
 - **Scenery:**
-  - `scenery.ts` paints the château and grounds for *Winter Night*.
+  - `scenery.ts` paints the HEC campus at dusk (the finned teaching building, courtyard
+    and boardwalk) for *Winter Night*.
   - Over your own wallpaper it adds fairy lights, lanterns and a small corner vignette.
 - **Online play:** Supabase Realtime, with no server of our own.
   - *Presence* shows who is in the snow, and *Broadcast* carries throws.

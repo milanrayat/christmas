@@ -46,7 +46,7 @@ export function localIdentity(): { id: string; xf: number } {
     localStorage.setItem('brickwinter.id', id);
   }
   let xf = Number(localStorage.getItem('brickwinter.xf'));
-  // figures stand between the caption (left) and the château vignette (right)
+  // figures stand between the caption (left) and the campus vignette (right)
   if (!(xf >= XF_MIN && xf <= XF_MAX)) {
     xf = XF_MIN + Math.random() * (XF_MAX - XF_MIN);
     localStorage.setItem('brickwinter.xf', String(xf));
