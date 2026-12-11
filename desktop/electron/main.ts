@@ -207,9 +207,17 @@ function showRoomPicker(): void {
   roomWindow.focus();
 }
 
+/**
+ * Keep the overlay exactly on the work area: below the menu bar and above
+ * the Dock. The work area can change without any display event (the Dock
+ * registers after a login launch, or the app started while a full-screen
+ * app hid the Dock), so this also runs on a timer and only acts on change.
+ */
 function repositionOverlay(): void {
-  if (!overlayWindow) return;
+  if (!overlayWindow || overlayWindow.isDestroyed()) return;
   const wa = screen.getPrimaryDisplay().workArea;
+  const b = overlayWindow.getBounds();
+  if (b.x === wa.x && b.y === wa.y && b.width === wa.width && b.height === wa.height) return;
   overlayWindow.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
   sendWindows();
 }
@@ -413,6 +421,7 @@ if (!gotLock) {
     setInterval(() => void checkUpdates(false), 6 * 60 * 60 * 1000);
 
     screen.on('display-metrics-changed', repositionOverlay);
+    setInterval(repositionOverlay, 2000);
     screen.on('display-removed', repositionOverlay);
 
     powerMonitor.on('lock-screen', () => broadcast('power:state', 'locked'));
