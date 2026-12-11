@@ -201,8 +201,175 @@ export function drawHecBuilding(g: CanvasRenderingContext2D, seed = 7, detail = 
   }
 }
 
+/* ------------------------------------------------------------- Christmas */
+
+/** A light bulb that twinkles; drawn every frame on top of a static layer. */
+export interface Twinkle {
+  x: number;
+  y: number;
+  r: number;
+  color: string;
+  phase: number;
+  speed: number;
+}
+
+const WARM = '#ffe4a8';
+const TREE_BULBS = ['#ffe4a8', '#ffd27a', '#ff9a86', '#ffe4a8', '#bfe3ff'];
+const BAUBLES = ['#b3263a', '#d4a03f', '#c9d2e0', '#8c1c2b', '#d4a03f'];
+
+function bulb(x: number, y: number, r: number, color: string, rng: () => number): Twinkle {
+  return { x, y, r, color, phase: rng() * Math.PI * 2, speed: 0.8 + rng() * 1.6 };
+}
+
+function bauble(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.65)';
+  g.beginPath();
+  g.arc(x - r * 0.35, y - r * 0.35, r * 0.32, 0, Math.PI * 2);
+  g.fill();
+}
+
+/**
+ * A decorated fir: snowy tiers, a gold garland, baubles and a star. Pushes
+ * the positions of its fairy lights into `lights` (same coordinates as g).
+ */
+export function drawChristmasTree(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  h: number,
+  rng: () => number,
+  lights: Twinkle[],
+  bulbR: number,
+): void {
+  const trunkH = h * 0.07;
+  g.fillStyle = '#4a3428';
+  g.fillRect(x - h * 0.028, y - trunkH - 2, h * 0.056, trunkH + 2);
+  const bottom = y - trunkH;
+  const top = y - h * 0.9;
+  const span = bottom - top;
+  const tiers = 5;
+  for (let i = 0; i < tiers; i += 1) {
+    const yB = bottom - i * span * 0.165;
+    const yA = i === tiers - 1 ? top : yB - span * 0.36;
+    const w = h * 0.34 * (1 - i * 0.165);
+    const fill = g.createLinearGradient(x - w, 0, x + w, 0);
+    fill.addColorStop(0, '#2f6b50');
+    fill.addColorStop(0.55, '#1f4d39');
+    fill.addColorStop(1, '#143426');
+    g.fillStyle = fill;
+    g.beginPath();
+    g.moveTo(x, yA);
+    g.quadraticCurveTo(x - w * 0.3, yA + (yB - yA) * 0.6, x - w, yB);
+    const scallops = 5;
+    for (let k = 0; k < scallops; k += 1) {
+      const xa = x - w + ((k + 0.5) * 2 * w) / scallops;
+      const xb = x - w + ((k + 1) * 2 * w) / scallops;
+      g.quadraticCurveTo(xa, yB + h * 0.022, xb, yB);
+    }
+    g.quadraticCurveTo(x + w * 0.3, yA + (yB - yA) * 0.6, x, yA);
+    g.closePath();
+    g.fill();
+    // snow resting along the scalloped hem and the upper left slope
+    g.strokeStyle = 'rgba(244,247,252,0.92)';
+    g.lineWidth = Math.max(1, h * 0.012);
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x - w, yB);
+    for (let k = 0; k < scallops; k += 1) {
+      const xa = x - w + ((k + 0.5) * 2 * w) / scallops;
+      const xb = x - w + ((k + 1) * 2 * w) / scallops;
+      g.quadraticCurveTo(xa, yB + h * 0.016, xb, yB);
+    }
+    g.stroke();
+    g.beginPath();
+    g.moveTo(x - 1, yA + 2);
+    g.quadraticCurveTo(x - w * 0.3, yA + (yB - yA) * 0.6, x - w * 0.78, yB - (yB - yA) * 0.12);
+    g.strokeStyle = 'rgba(244,247,252,0.55)';
+    g.stroke();
+    // a gold garland swag across the tier, lights strung along it
+    const gy0 = lerp(yA, yB, 0.45);
+    const gy1 = lerp(yA, yB, 0.8);
+    const gx0 = x - w * 0.55;
+    const gx1 = x + w * 0.62;
+    g.strokeStyle = 'rgba(226,182,90,0.85)';
+    g.lineWidth = Math.max(0.8, h * 0.006);
+    g.beginPath();
+    g.moveTo(gx0, gy0);
+    g.quadraticCurveTo(x, gy1 + h * 0.03, gx1, gy1);
+    g.stroke();
+    const n = 3 + Math.round(w / (h * 0.06));
+    for (let k = 0; k <= n; k += 1) {
+      const t = k / n;
+      const lx = (1 - t) * (1 - t) * gx0 + 2 * (1 - t) * t * x + t * t * gx1;
+      const ly = (1 - t) * (1 - t) * gy0 + 2 * (1 - t) * t * (gy1 + h * 0.03) + t * t * gy1;
+      lights.push(bulb(lx, ly, bulbR, TREE_BULBS[Math.floor(rng() * TREE_BULBS.length)]!, rng));
+    }
+    // baubles
+    for (let k = 0; k < 3; k += 1) {
+      const v = 0.45 + rng() * 0.45;
+      const yy = lerp(yA, yB, v);
+      const half = w * v * 0.8;
+      bauble(g, x - half + rng() * half * 2, yy, Math.max(1.5, h * 0.022), BAUBLES[Math.floor(rng() * BAUBLES.length)]!);
+    }
+  }
+  // star
+  const sr = h * 0.055;
+  const glow = g.createRadialGradient(x, top - sr * 0.2, 0, x, top - sr * 0.2, sr * 2.2);
+  glow.addColorStop(0, 'rgba(255,220,130,0.55)');
+  glow.addColorStop(1, 'rgba(255,220,130,0)');
+  g.fillStyle = glow;
+  g.fillRect(x - sr * 2.2, top - sr * 2.4, sr * 4.4, sr * 4.4);
+  g.fillStyle = '#ffd66b';
+  g.beginPath();
+  for (let k = 0; k < 10; k += 1) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+    const rr = k % 2 === 0 ? sr : sr * 0.45;
+    const px = x + Math.cos(a) * rr;
+    const py = top - sr * 0.2 + Math.sin(a) * rr;
+    if (k === 0) g.moveTo(px, py);
+    else g.lineTo(px, py);
+  }
+  g.closePath();
+  g.fill();
+  lights.push({ ...bulb(x, top - sr * 0.2, bulbR * 1.6, '#ffd66b', rng), speed: 0.6 });
+}
+
+/** A little stack of wrapped presents with a dusting of snow. */
+export function drawPresents(g: CanvasRenderingContext2D, x: number, y: number, s: number, rng: () => number): void {
+  const boxes: Array<[number, number, number, string, string]> = [
+    [-0.9, 1, 0.8, '#a8283a', '#e8c46a'],
+    [0.25, 0.8, 0.95, '#2f5d4a', '#f2ede2'],
+    [-0.25, 0.62, 0.6, '#efe6d6', '#b3263a'],
+  ];
+  for (const [dx, w, hh, col, rib] of boxes) {
+    const bw = s * w;
+    const bh = s * hh;
+    const bx = x + dx * s;
+    const by = y - bh - (col === '#efe6d6' ? s * 0.55 : 0);
+    g.fillStyle = col;
+    g.fillRect(bx, by, bw, bh);
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    g.fillRect(bx + bw * 0.62, by, bw * 0.38, bh);
+    g.fillStyle = rib;
+    g.fillRect(bx + bw * 0.44, by, bw * 0.12, bh);
+    g.fillRect(bx, by + bh * 0.42, bw, bh * 0.14);
+    // bow
+    g.beginPath();
+    g.ellipse(bx + bw * 0.42, by - s * 0.06, s * 0.12, s * 0.07, -0.5, 0, Math.PI * 2);
+    g.ellipse(bx + bw * 0.58, by - s * 0.06, s * 0.12, s * 0.07, 0.5, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(246,248,252,0.9)';
+    g.fillRect(bx - 0.5, by - 1, bw + 1, Math.max(1, s * 0.07));
+    void rng;
+  }
+}
+
 /** A young bare tree with snow along its upper branches. */
-function bareTree(g: CanvasRenderingContext2D, x: number, y: number, h: number, rng: () => number): void {
+function bareTree(g: CanvasRenderingContext2D, x: number, y: number, h: number, rng: () => number, lights: Twinkle[] | null): void {
   const branch = (bx: number, by: number, len: number, ang: number, w: number, depth: number) => {
     const ex = bx + Math.cos(ang) * len;
     const ey = by + Math.sin(ang) * len;
@@ -220,6 +387,9 @@ function bareTree(g: CanvasRenderingContext2D, x: number, y: number, h: number, 
       g.moveTo(bx, by - w * 0.6);
       g.lineTo(ex, ey - w * 0.6);
       g.stroke();
+    }
+    if (lights && depth <= 1 && rng() < (depth === 0 ? 0.28 : 0.45)) {
+      lights.push(bulb(ex, ey, 1.9, WARM, rng));
     }
     if (depth === 0) return;
     const n = 2 + (rng() < 0.4 ? 1 : 0);
@@ -243,7 +413,7 @@ function bareTree(g: CanvasRenderingContext2D, x: number, y: number, h: number, 
   g.fill();
 }
 
-function streetLamp(g: CanvasRenderingContext2D, x: number, y: number, h: number): void {
+function streetLamp(g: CanvasRenderingContext2D, x: number, y: number, h: number, wreath: boolean): void {
   const glow = g.createRadialGradient(x, y - h, 0, x, y - h, h * 0.55);
   glow.addColorStop(0, 'rgba(255,226,170,0.55)');
   glow.addColorStop(1, 'rgba(255,226,170,0)');
@@ -255,10 +425,29 @@ function streetLamp(g: CanvasRenderingContext2D, x: number, y: number, h: number
   g.fillRect(x - h * 0.03, y - h * 1.02, h * 0.06, h * 0.05);
   g.fillStyle = '#f2f5fa';
   g.fillRect(x - h * 0.045, y - h * 1.04, h * 0.09, h * 0.022);
+  if (wreath) {
+    const wy = y - h * 0.62;
+    const wr = h * 0.06;
+    g.strokeStyle = '#2c5a45';
+    g.lineWidth = h * 0.028;
+    g.beginPath();
+    g.arc(x, wy, wr, 0, Math.PI * 2);
+    g.stroke();
+    g.strokeStyle = 'rgba(244,247,252,0.8)';
+    g.lineWidth = h * 0.008;
+    g.beginPath();
+    g.arc(x, wy, wr + h * 0.008, Math.PI * 1.1, Math.PI * 1.9);
+    g.stroke();
+    g.fillStyle = '#b3263a';
+    g.beginPath();
+    g.ellipse(x - h * 0.022, wy + wr, h * 0.024, h * 0.014, -0.4, 0, Math.PI * 2);
+    g.ellipse(x + h * 0.022, wy + wr, h * 0.024, h * 0.014, 0.4, 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
 /** Boardwalk with step lights and railings, from the viewer toward the courtyard. */
-function boardwalk(g: CanvasRenderingContext2D): void {
+function boardwalk(g: CanvasRenderingContext2D, lights: Twinkle[] | null, rng: () => number): void {
   const farL = { x: 872, y: 846 };
   const farR = { x: 1034, y: 846 };
   const nearL = { x: 440, y: VH };
@@ -384,10 +573,31 @@ function boardwalk(g: CanvasRenderingContext2D): void {
   };
   railing(farL, { x: nearL.x, y: nearL.y });
   railing(farR, { x: nearR.x, y: nearR.y });
+
+  // string lights wound along both top rails
+  if (lights) {
+    for (const [far, near] of [
+      [farL, nearL],
+      [farR, nearR],
+    ] as const) {
+      for (let t = 0.02; t < 2.3; t += 0.03 + t * 0.06) {
+        const h = 52 + 190 * t;
+        const px = lerp(far.x, near.x, t);
+        const py = lerp(far.y, near.y, t) - h + h * 0.035;
+        lights.push(bulb(px, py, 1.6 + 2.2 * t, WARM, rng));
+      }
+    }
+  }
+}
+
+export interface CampusPaint {
+  canvas: HTMLCanvasElement;
+  /** twinkling bulbs, in CSS pixels */
+  lights: Twinkle[];
 }
 
 /** Full "Winter Night at Jouy-en-Josas" backdrop, painted once per size. */
-export function paintCampus(W: number, H: number, dpr: number): HTMLCanvasElement {
+export function paintCampus(W: number, H: number, dpr: number, christmas: boolean): CampusPaint {
   const c = canvas(W * dpr, H * dpr);
   const g = c.getContext('2d')!;
   const k = Math.max(W / VW, H / VH);
@@ -459,13 +669,17 @@ export function paintCampus(W: number, H: number, dpr: number): HTMLCanvasElemen
   g.fillStyle = yard;
   g.fillRect(400, 760, 1100, 140);
 
+  const lights: Twinkle[] = [];
+  const xl = christmas ? lights : null;
+  const xr = mulberry(33);
+
   for (const [x, y, h] of [
     [505, 772, 150],
     [1040, 770, 125],
     [1634, 764, 118],
     [228, 762, 115],
   ] as const) {
-    streetLamp(g, x, y, h);
+    streetLamp(g, x, y, h, christmas);
   }
   for (const [x, y, h] of [
     [452, 772, 205],
@@ -480,11 +694,30 @@ export function paintCampus(W: number, H: number, dpr: number): HTMLCanvasElemen
     [1722, 766, 168],
     [1832, 760, 150],
   ] as const) {
-    bareTree(g, x, y, h, rng);
+    // the courtyard's own Christmas tree takes the middle spot
+    if (christmas && x > 880 && x < 1060) continue;
+    bareTree(g, x, y, h, rng, xl);
   }
 
-  boardwalk(g);
-  return c;
+  if (christmas) {
+    drawChristmasTree(g, 953, 792, 250, xr, lights, 2.4);
+    drawPresents(g, 905, 792, 22, xr);
+    drawPresents(g, 990, 794, 18, xr);
+    drawChristmasTree(g, 210, 934, 235, xr, lights, 2.6);
+    drawPresents(g, 268, 936, 24, xr);
+    drawChristmasTree(g, 1792, 934, 235, xr, lights, 2.6);
+    drawPresents(g, 1712, 936, 22, xr);
+  }
+
+  boardwalk(g, xl, xr);
+
+  // bulbs to CSS pixels
+  for (const l of lights) {
+    l.x = ox + l.x * k;
+    l.y = oy + l.y * k;
+    l.r *= k;
+  }
+  return { canvas: c, lights };
 }
 
 /* ------------------------------------------------- wallpaper decorations */
@@ -526,6 +759,9 @@ export class Decorations {
   private vignette: HTMLCanvasElement | null = null;
   private glows = new Map<string, HTMLCanvasElement>();
   private lanternXs: number[] = [];
+  private tree: HTMLCanvasElement | null = null;
+  private treeLights: Twinkle[] = [];
+  private baubles: Array<{ x: number; y: number; len: number; r: number; color: string; phase: number }> = [];
 
   constructor(private dpr: number) {}
 
@@ -535,6 +771,7 @@ export class Decorations {
     const dpr = this.dpr;
     // swags of fairy lights along the top edge
     this.bulbs = [];
+    this.baubles = [];
     this.wire = canvas(W * dpr, 60 * dpr);
     const g = this.wire.getContext('2d')!;
     g.scale(dpr, dpr);
@@ -555,6 +792,14 @@ export class Decorations {
         else g.lineTo(x, y);
       }
       g.stroke();
+      this.baubles.push({
+        x: a + span / 2,
+        y: 2 + sag,
+        len: 15 + (s % 3) * 6,
+        r: 5.5 + (s % 2) * 1.5,
+        color: BAUBLES[s % BAUBLES.length]!,
+        phase: s * 1.9,
+      });
       const n = Math.max(6, Math.round(span / 30));
       for (let i = 1; i < n; i += 1) {
         const t = i / n;
@@ -581,7 +826,38 @@ export class Decorations {
     for (const [x, h] of [[30, 34], [96, 30], [168, 26], [236, 30], [292, 32]] as const) {
       vignetteTree(v, x, vh - 4, h, vr);
     }
-    this.lanternXs = [0.3, 0.5, 0.7].map((f) => f * W);
+    // red velvet bows where the swags meet
+    for (let s = 1; s < swags; s += 1) {
+      const bx = s * span;
+      g.fillStyle = '#a8233a';
+      g.beginPath();
+      g.ellipse(bx - 6, 6, 6.5, 3.8, -0.35, 0, Math.PI * 2);
+      g.ellipse(bx + 6, 6, 6.5, 3.8, 0.35, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.moveTo(bx - 1.5, 7);
+      g.lineTo(bx - 6, 19);
+      g.lineTo(bx - 2.5, 17.5);
+      g.lineTo(bx + 0.5, 8);
+      g.moveTo(bx + 1.5, 7);
+      g.lineTo(bx + 6.5, 18);
+      g.lineTo(bx + 3, 17);
+      g.lineTo(bx - 0.5, 8);
+      g.fill();
+      g.fillStyle = '#7d1729';
+      g.beginPath();
+      g.arc(bx, 6.5, 2.6, 0, Math.PI * 2);
+      g.fill();
+    }
+    // a decorated tree with presents on the drift, beside the campus vignette
+    this.tree = canvas(130 * dpr, 168 * dpr);
+    const tg = this.tree.getContext('2d')!;
+    tg.scale(dpr, dpr);
+    this.treeLights = [];
+    const tr = mulberry(12);
+    drawChristmasTree(tg, 58, 162, 144, tr, this.treeLights, 1.7);
+    drawPresents(tg, 96, 163, 13, tr);
+    this.lanternXs = [0.3, 0.46, 0.62].map((f) => f * W);
   }
 
   private glow(color: string): HTMLCanvasElement {
@@ -610,6 +886,17 @@ export class Decorations {
       const y = Math.min(groundTop(x + vw * 0.5), groundTop(x + vw * 0.2), groundTop(x + vw * 0.8)) - vh + 14;
       g.drawImage(this.vignette, x, y, vw, vh);
     }
+    if (overlay && this.tree && this.vignette) {
+      const vx = this.W - this.vignette.width / this.dpr - 24;
+      const x = vx - 122;
+      const base = Math.min(groundTop(x + 40), groundTop(x + 80)) + 12;
+      const y = base - 168;
+      g.drawImage(this.tree, x, y, 130, 168);
+      g.save();
+      g.translate(x, y);
+      this.drawLights(g, this.treeLights, t);
+      g.restore();
+    }
     // the full-sky scene has its own lamp-lit path
     for (const [i, x] of (overlay ? this.lanternXs : []).entries()) {
       const base = groundTop(x) + 8;
@@ -637,9 +924,34 @@ export class Decorations {
     }
   }
 
-  /** In front: fairy lights along the top. */
+  /** Twinkling bulbs (trees, railings, the drift tree). */
+  drawLights(g: CanvasRenderingContext2D, lights: Twinkle[], t: number): void {
+    for (const l of lights) {
+      const a = 0.5 + 0.5 * Math.sin(t * l.speed + l.phase);
+      const R = l.r * 4.2;
+      g.globalAlpha = 0.3 + 0.7 * a;
+      g.drawImage(this.glow(l.color), l.x - R, l.y - R, R * 2, R * 2);
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** In front: fairy lights along the top, with baubles hanging from them. */
   drawFront(g: CanvasRenderingContext2D, t: number): void {
     if (this.wire) g.drawImage(this.wire, 0, 0, this.W, 60);
+    for (const b of this.baubles) {
+      const ang = 0.08 * Math.sin(t * 1.1 + b.phase);
+      const ex = b.x + Math.sin(ang) * b.len;
+      const ey = b.y + Math.cos(ang) * b.len;
+      g.strokeStyle = 'rgba(50,50,56,0.6)';
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(b.x, b.y);
+      g.lineTo(ex, ey);
+      g.stroke();
+      g.fillStyle = '#c9a24a';
+      g.fillRect(ex - 1.8, ey - 0.5, 3.6, 2.6);
+      bauble(g, ex, ey + 2 + b.r, b.r, b.color);
+    }
     for (const b of this.bulbs) {
       const a = 0.55 + 0.45 * Math.sin(t * b.speed + b.phase);
       g.globalAlpha = 0.35 + 0.65 * a;

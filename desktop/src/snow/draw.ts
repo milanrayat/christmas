@@ -1,6 +1,6 @@
 import { COL, type SnowField } from './field';
 import type { Ball, SnowWorld, Snowman } from './world';
-import { canvas, mulberry, paintCampus, Decorations } from './scenery';
+import { canvas, mulberry, paintCampus, Decorations, type Twinkle } from './scenery';
 import { drawFigure } from './figure';
 
 /* ---------------------------------------------------------------- sprites */
@@ -355,7 +355,18 @@ export class SnowRenderer {
   private pileLayer: HTMLCanvasElement | null = null;
   private pileDrawnAt = -1;
   private decor: Decorations;
-  decorations = true;
+  private skyLights: Twinkle[] = [];
+  private decorOn = true;
+
+  get decorations(): boolean {
+    return this.decorOn;
+  }
+  /** Christmas trees and lights are painted into the campus, so repaint it. */
+  set decorations(on: boolean) {
+    if (on === this.decorOn) return;
+    this.decorOn = on;
+    this.sky = null;
+  }
 
   constructor(
     private cv: HTMLCanvasElement,
@@ -421,8 +432,13 @@ export class SnowRenderer {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     if (this.fullSky) {
-      if (!this.sky) this.sky = paintCampus(W, H, this.dpr);
+      if (!this.sky) {
+        const paint = paintCampus(W, H, this.dpr, this.decorOn);
+        this.sky = paint.canvas;
+        this.skyLights = paint.lights;
+      }
       g.drawImage(this.sky, 0, 0, W, H);
+      if (this.decorOn) this.decor.drawLights(g, this.skyLights, w.t);
       // a few stars breathe
       for (let i = 0; i < 18; i += 1) {
         const a = 0.35 + 0.35 * Math.sin(w.t * (0.6 + (i % 5) * 0.21) + i * 1.7);
