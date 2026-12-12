@@ -265,6 +265,7 @@ export function SnowOverlay({ settings }: { settings: OverlaySettings }) {
           open={panelOpen}
           setOpen={setPanelOpen}
           onThrow={throwAt}
+          onGoOnline={() => void window.brickwinter.setSettings({ multiplayerEnabled: true })}
         />
       )}
       {running && toasts.length > 0 && (
