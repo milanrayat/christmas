@@ -968,7 +968,7 @@ export class Decorations {
 
   caption(g: CanvasRenderingContext2D, x: number, y: number, overlay: boolean): void {
     g.save();
-    g.font = '500 13px "Didot", "Bodoni 72", "Times New Roman", serif';
+    g.font = '500 13px "Didot", "Bodoni 72", "Bodoni MT", Georgia, "Times New Roman", serif';
     g.letterSpacing = '2px';
     g.textBaseline = 'alphabetic';
     if (overlay) {

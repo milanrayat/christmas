@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BrickWinter: snow on your Mac</title>
-<meta name="description" content="Gentle snow on your Mac desktop. Roll snowballs, build snowmen and have snowball fights with your HEC classmates.">
-<meta property="og:title" content="BrickWinter: snow on your Mac">
+<title>BrickWinter: snow on your desktop</title>
+<meta name="description" content="Gentle snow on your Mac or Windows desktop. Roll snowballs, build snowmen and have snowball fights with your HEC classmates.">
+<meta property="og:title" content="BrickWinter: snow on your desktop">
 <meta property="og:description" content="Snow that piles up on your windows, snowmen, and snowball fights with classmates.">
 <meta property="og:image" content="preview.jpg">
 <link rel="icon" href="icon.png">
@@ -22,7 +22,7 @@
   body {
     margin: 0;
     min-height: 100vh;
-    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif;
     color: var(--ink);
     background: linear-gradient(#0b1430 0%, #17264a 45%, #2b3f69 100%) fixed;
     -webkit-font-smoothing: antialiased;
@@ -88,15 +88,25 @@
     text-decoration: none; font-weight: 600;
   }
   footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 36px; }
+  .os-tabs {
+    display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 20px;
+    border-radius: 12px; background: rgba(0,0,0,.25); border: 1px solid var(--line);
+  }
+  .os-tabs button {
+    font: 600 14px -apple-system, "Segoe UI", sans-serif; cursor: pointer; color: var(--muted);
+    padding: 7px 16px; border: 0; border-radius: 9px; background: transparent;
+  }
+  .os-tabs button[aria-selected="true"] { background: var(--ink); color: #17264a; }
+  body[data-os="mac"] .win-only, body[data-os="win"] .mac-only { display: none; }
 </style>
 </head>
-<body>
+<body data-os="mac">
 <canvas id="snow"></canvas>
 <main>
   <header>
     <img class="icon" src="icon.png" alt="">
     <h1>BrickWinter</h1>
-    <p class="tag">Gentle snow on your Mac desktop. It piles up on your windows, and you can roll snowmen and snowball-fight your classmates.</p>
+    <p class="tag">Gentle snow on your desktop, for Mac and Windows. It piles up on your windows, and you can roll snowmen and snowball-fight your classmates.</p>
     <div class="place">JOUY-EN-JOSAS · HEC PARIS MBA</div>
   </header>
 
@@ -104,16 +114,32 @@
 
   <section>
     <h2>Install in one minute</h2>
-    <ol class="steps">
+    <div class="os-tabs" role="tablist">
+      <button role="tab" data-os="mac" aria-selected="true">Mac</button>
+      <button role="tab" data-os="win" aria-selected="false">Windows</button>
+    </div>
+    <ol class="steps mac-only">
       <li>Open <b>Terminal</b>: press <kbd>⌘</kbd> <kbd>Space</kbd>, type <b>Terminal</b> and press <kbd>Return</kbd>.</li>
       <li>Copy this line and paste it into Terminal (<kbd>⌘</kbd> <kbd>V</kbd>):
         <div class="cmd">
-          <code id="cmd">curl -fsSL https://milanrayat.github.io/christmas/install.sh | bash</code>
-          <button class="copy" id="copy">Copy</button>
+          <code>curl -fsSL https://milanrayat.github.io/christmas/install.sh | bash</code>
+          <button class="copy">Copy</button>
         </div>
       </li>
       <li>Press <kbd>Return</kbd>. When it says <i>Done</i>, pick your name, colours and hat, and let it snow.
-        <p class="hint">Look for the ❄ in your menu bar (top right) for all the settings. The same line also updates BrickWinter later.</p>
+        <p class="hint">Look for the ❄ in your menu bar (top right) for all the settings. The same line also updates BrickWinter later. Needs macOS 12 or newer.</p>
+      </li>
+    </ol>
+    <ol class="steps win-only">
+      <li>Open <b>PowerShell</b>: press the <kbd>⊞ Windows</kbd> key, type <b>PowerShell</b> and press <kbd>Enter</kbd>.</li>
+      <li>Copy this line and paste it into PowerShell (<kbd>Ctrl</kbd> <kbd>V</kbd>, or right-click):
+        <div class="cmd">
+          <code>irm https://milanrayat.github.io/christmas/install.ps1 | iex</code>
+          <button class="copy">Copy</button>
+        </div>
+      </li>
+      <li>Press <kbd>Enter</kbd>. When it says <i>Done</i>, pick your name, colours and hat, and let it snow.
+        <p class="hint">Look for the ❄ icon near the clock in the taskbar (click <b>^</b> if it's hidden) for all the settings. BrickWinter is also in the Start menu, and the same line updates it later. Needs Windows 10 or 11; no admin rights required.</p>
       </li>
     </ol>
   </section>
@@ -129,7 +155,7 @@
     <p class="hint">Only the name, programme and look you choose are shared with other players. You can turn online play off in the ❄ menu.</p>
   </section>
 
-  <section>
+  <section class="mac-only">
     <h2>Prefer a normal download?</h2>
     <p>BrickWinter is a free student project and isn't registered with Apple, so a browser download needs one extra click the first time.</p>
     <a class="btn-dmg" href="https://github.com/milanrayat/christmas/releases/latest/download/BrickWinter.dmg">Download BrickWinter.dmg</a>
@@ -144,30 +170,63 @@
     </details>
   </section>
 
+  <section class="win-only">
+    <h2>Prefer a normal download?</h2>
+    <p>BrickWinter is a free student project without a paid Microsoft certificate, so a browser download needs one extra click the first time.</p>
+    <a class="btn-dmg" href="https://github.com/milanrayat/christmas/releases/latest/download/BrickWinter-Windows-x64.zip">Download for Windows (most PCs)</a>
+    <a class="btn-dmg" href="https://github.com/milanrayat/christmas/releases/latest/download/BrickWinter-Windows-arm64.zip">Download for Windows on Arm</a>
+    <details>
+      <summary>How to open it the first time</summary>
+      <ol>
+        <li>Right-click the downloaded zip → <b>Extract All…</b> and pick a folder you'll keep, for example your <b>Documents</b>.</li>
+        <li>Open the extracted folder and double-click <b>BrickWinter</b>.</li>
+        <li>If Windows says <i>"Windows protected your PC"</i>, click <b>More info</b>, then <b>Run anyway</b>. From then on it opens normally.</li>
+      </ol>
+    </details>
+  </section>
+
   <section>
     <h2>Uninstall</h2>
-    <p style="margin:0">Click the ❄ in the menu bar → <b>Quit BrickWinter</b>, then drag <b>BrickWinter</b> from Applications to the Bin.</p>
+    <p class="mac-only" style="margin:0">Click the ❄ in the menu bar → <b>Quit BrickWinter</b>, then drag <b>BrickWinter</b> from Applications to the Bin.</p>
+    <div class="win-only">
+      <p style="margin:0">Open PowerShell and paste this line. It quits BrickWinter and removes it, its Start menu entry and its settings.</p>
+      <div class="cmd">
+        <code>irm https://milanrayat.github.io/christmas/uninstall.ps1 | iex</code>
+        <button class="copy">Copy</button>
+      </div>
+    </div>
   </section>
 
   <footer>A student project, made with snow at HEC Paris · <a href="https://github.com/milanrayat/christmas">Source on GitHub</a></footer>
 </main>
 
 <script>
-  const btn = document.getElementById('copy');
-  btn.addEventListener('click', async () => {
-    const text = document.getElementById('cmd').textContent;
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const r = document.createRange();
-      r.selectNodeContents(document.getElementById('cmd'));
-      getSelection().removeAllRanges();
-      getSelection().addRange(r);
-      document.execCommand('copy');
-    }
-    btn.textContent = 'Copied ✓';
-    btn.classList.add('done');
-    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 2200);
+  // Mac / Windows tabs, starting on the visitor's own system
+  const tabs = document.querySelectorAll('.os-tabs button');
+  function showOs(os) {
+    document.body.dataset.os = os;
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.os === os)));
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => showOs(t.dataset.os)));
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent;
+  if (/win/i.test(platform)) showOs('win');
+
+  document.querySelectorAll('button.copy').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const code = btn.parentElement.querySelector('code');
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+      } catch {
+        const r = document.createRange();
+        r.selectNodeContents(code);
+        getSelection().removeAllRanges();
+        getSelection().addRange(r);
+        document.execCommand('copy');
+      }
+      btn.textContent = 'Copied ✓';
+      btn.classList.add('done');
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 2200);
+    });
   });
 
   // a little snow

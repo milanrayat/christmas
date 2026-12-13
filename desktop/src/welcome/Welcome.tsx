@@ -161,7 +161,7 @@ export default function Welcome({ profile }: { profile: PlayerProfile | null }) 
         Start BrickWinter when I log in
       </label>
       <p className="note">
-        Your name, programme and figure are shown to classmates running BrickWinter. Nothing else leaves your Mac.
+        Your name, programme and figure are shown to classmates running BrickWinter. Nothing else leaves your computer.
       </p>
 
       <div className="modal-footer">

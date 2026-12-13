@@ -1,0 +1,88 @@
+# Builds BrickWinter for Windows on a real Windows machine, installs it with
+# docs/install.ps1 and smoke-tests it. Given a release tag (scripts/release.sh
+# passes one), it then attaches the Windows zips to that GitHub release.
+name: Windows build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach the Windows zips to (empty = test build only)
+        required: false
+        default: ''
+  push:
+    branches-ignore: [main]
+    paths:
+      - desktop/**
+      - shared/**
+      - docs/install.ps1
+      - .github/workflows/windows.yml
+      - .github/scripts/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ inputs.tag || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Online play settings
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::warning::SUPABASE_URL / SUPABASE_KEY repository variables are not set: this build has no online play"
+          fi
+          printf 'VITE_SUPABASE_URL=%s\nVITE_SUPABASE_KEY=%s\n' "$SUPABASE_URL" "$SUPABASE_KEY" > desktop/.env.local
+
+      - run: npm run build --workspace shared
+
+      - name: Build the Windows zips
+        run: npm run dist:win --workspace desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Smoke test (install, layering, snow)
+        shell: pwsh
+        env:
+          SMOKE_OUT: ${{ runner.temp }}\smoke
+        run: ./.github/scripts/smoke-windows.ps1 -Zip desktop/release.noindex/BrickWinter-Windows-x64.zip
+
+      - name: Keep screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test
+          path: ${{ runner.temp }}\smoke
+          if-no-files-found: ignore
+
+      - name: Keep the zips
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-zips
+          path: desktop/release.noindex/BrickWinter-Windows-*.zip
+
+      - name: Attach to the release
+        if: inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" desktop/release.noindex/BrickWinter-Windows-*.zip --clobber

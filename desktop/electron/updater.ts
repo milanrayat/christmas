@@ -5,11 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * Self-updater without code signing. Downloads the zip for this Mac's chip
- * from the latest GitHub release (in-app downloads carry no quarantine flag,
- * so Gatekeeper doesn't block the new copy), swaps the app bundle once this
- * process has quit, and reopens it.
+ * Self-updater without code signing. Downloads the zip for this computer
+ * from the latest GitHub release (in-app downloads carry no quarantine flag
+ * on macOS and no "downloaded from the internet" mark on Windows, so neither
+ * Gatekeeper nor SmartScreen blocks the new copy), swaps the installed app
+ * once this process has quit, and reopens it.
  */
+const isWin = process.platform === 'win32';
 export const REPO = 'milanrayat/christmas';
 export const INSTALL_PAGE = 'https://milanrayat.github.io/christmas/';
 
@@ -38,16 +40,40 @@ export async function findUpdate(): Promise<LatestRelease | null> {
   const version = String(rel.tag_name ?? '').replace(/^v/, '');
   if (!version || !newer(version, app.getVersion())) return null;
   const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
-  const asset = rel.assets?.find((a) => a.name === `BrickWinter-${arch}.zip`);
+  const name = isWin ? `BrickWinter-Windows-${arch}.zip` : `BrickWinter-${arch}.zip`;
+  const asset = rel.assets?.find((a) => a.name === name);
   return asset ? { version, zipUrl: asset.browser_download_url } : null;
 }
 
-/** …/BrickWinter.app, or null when running from source. */
+/** …/BrickWinter.app (macOS) or the folder holding BrickWinter.exe (Windows); null from source. */
 function currentBundle(): string | null {
   if (!app.isPackaged) return null;
   const exe = app.getPath('exe');
+  if (isWin) return path.dirname(exe);
   const bundle = path.resolve(exe, '..', '..', '..');
   return bundle.endsWith('.app') ? bundle : null;
+}
+
+function run(cmd: string, args: string[]): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const p = spawn(cmd, args, { windowsHide: true });
+    p.on('error', reject);
+    p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${path.basename(cmd)} failed (${code})`))));
+  });
+}
+
+const POWERSHELL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
+/** PowerShell single-quoted literal. */
+const psq = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
+function runPowerShell(script: string, detached = false): Promise<void> | void {
+  const args = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')];
+  if (detached) {
+    spawn(POWERSHELL, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    return;
+  }
+  return run(POWERSHELL, args);
 }
 
 export async function installUpdate(update: LatestRelease): Promise<void> {
@@ -74,10 +100,39 @@ export async function installUpdate(update: LatestRelease): Promise<void> {
   if (!res.ok) throw new Error(`download failed (${res.status})`);
   fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()));
 
-  await new Promise<void>((resolve, reject) => {
-    const p = spawn('/usr/bin/ditto', ['-x', '-k', zip, work]);
-    p.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`unzip failed (${code})`))));
-  });
+  if (isWin) {
+    const fresh = path.join(work, 'new');
+    await runPowerShell(`Expand-Archive -LiteralPath ${psq(zip)} -DestinationPath ${psq(fresh)} -Force`);
+    if (!fs.existsSync(path.join(fresh, 'BrickWinter.exe'))) throw new Error('update archive did not contain BrickWinter.exe');
+    // Swap folders after we exit (retrying while Windows still holds files), then relaunch.
+    const old = `${bundle}.old`;
+    void runPowerShell(
+      [
+        `Wait-Process -Id ${process.pid} -ErrorAction SilentlyContinue`,
+        `Remove-Item -LiteralPath ${psq(old)} -Recurse -Force -ErrorAction SilentlyContinue`,
+        // 1. move the running copy aside (Windows may hold its files a moment longer)
+        `$aside = $false`,
+        `for ($i = 0; $i -lt 40 -and -not $aside; $i++) {`,
+        `  try { Rename-Item -LiteralPath ${psq(bundle)} -NewName ${psq(path.basename(old))} -ErrorAction Stop; $aside = $true }`,
+        `  catch { Start-Sleep -Milliseconds 250 }`,
+        `}`,
+        // 2. put the new copy in place, or restore the old one
+        `if ($aside) {`,
+        `  try { Move-Item -LiteralPath ${psq(fresh)} -Destination ${psq(bundle)} -ErrorAction Stop }`,
+        `  catch { Rename-Item -LiteralPath ${psq(old)} -NewName ${psq(path.basename(bundle))} }`,
+        `}`,
+        `Start-Process -FilePath ${psq(path.join(bundle, 'BrickWinter.exe'))}`,
+        `Start-Sleep -Seconds 2`,
+        `Remove-Item -LiteralPath ${psq(old)} -Recurse -Force -ErrorAction SilentlyContinue`,
+        `Remove-Item -LiteralPath ${psq(work)} -Recurse -Force -ErrorAction SilentlyContinue`,
+      ].join('\n'),
+      true,
+    );
+    app.quit();
+    return;
+  }
+
+  await run('/usr/bin/ditto', ['-x', '-k', zip, work]);
   const fresh = path.join(work, 'BrickWinter.app');
   if (!fs.existsSync(fresh)) throw new Error('update archive did not contain BrickWinter.app');
 

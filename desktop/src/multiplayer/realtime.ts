@@ -38,7 +38,7 @@ function realtimeClient(): RealtimeClient {
   });
 }
 
-/** Stable anonymous id for this Mac + a stable spot on the drift. */
+/** Stable anonymous id for this computer + a stable spot on the drift. */
 export function localIdentity(): { id: string; xf: number } {
   let id = localStorage.getItem('brickwinter.id');
   if (!id) {

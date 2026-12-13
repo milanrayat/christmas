@@ -238,7 +238,7 @@ export function drawFigure(
   // name tag
   if (pose.label) {
     g.save();
-    g.font = '600 11px -apple-system, "SF Pro Text", sans-serif';
+    g.font = '600 11px -apple-system, "SF Pro Text", "Segoe UI", sans-serif';
     const tw = g.measureText(pose.label).width;
     const ty = baseY - FIGURE_H * scale - 12;
     g.fillStyle = pose.highlight ? 'rgba(200,16,46,0.85)' : 'rgba(18,28,48,0.55)';

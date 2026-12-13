@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, screen, Tray, Menu, powerMonitor, nativeImage, Notification } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, shell, Tray, Menu, powerMonitor, nativeImage, Notification } from 'electron';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -22,6 +22,7 @@ let roomWindow: BrowserWindow | null = null;
 let settings: OverlaySettings = defaultOverlaySettings();
 
 const isMac = process.platform === 'darwin';
+const isWin = process.platform === 'win32';
 let quitting = false;
 let update: LatestRelease | null = null;
 
@@ -58,25 +59,48 @@ function sendWindows(): void {
   overlayWindow.webContents.send('world:windows', localWindows());
 }
 
+/** Windows reports physical pixels; the overlay works in DIPs like macOS. */
+function toDip(rects: Rect[]): Rect[] {
+  if (!isWin) return rects;
+  return rects.map(([id, x, y, w, h]) => {
+    const r = screen.screenToDipRect(null, { x, y, width: w, height: h });
+    return [id, r.x, r.y, r.width, r.height];
+  });
+}
+
+/**
+ * Starts the native helper (winwatch on macOS, winwatch.exe on Windows). It
+ * streams other apps' window rectangles; on Windows it also keeps the snow
+ * window layered just above the desktop.
+ */
 function startWinwatch(): void {
-  if (!isMac || winwatch) return;
+  if ((!isMac && !isWin) || winwatch || !overlayWindow) return;
   // packaged: executables can't run from inside app.asar, so it is unpacked
-  const bin = path.join(__dirname, 'winwatch').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+  const bin = path
+    .join(__dirname, isWin ? 'winwatch.exe' : 'winwatch')
+    .replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
   if (!existsSync(bin)) {
     console.warn('winwatch helper missing: snow will not pile on windows (run npm run build:native)');
     return;
   }
-  const child = spawn(bin, [String(process.pid), '50'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const args = [String(process.pid)];
+  if (isWin) {
+    const handle = overlayWindow.getNativeWindowHandle();
+    args.push(String(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0)));
+  }
+  args.push('50');
+  const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
   winwatch = child;
   readline.createInterface({ input: child.stdout! }).on('line', (line) => {
     try {
-      const msg = JSON.parse(line) as { levels?: { desktopIcon: number }; w?: Rect[] };
+      const msg = JSON.parse(line) as { levels?: { desktopIcon: number }; layer?: string; w?: Rect[] };
       if (msg.levels) {
         desktopIconLevel = msg.levels.desktopIcon;
         if (overlayWindow) applyOverlayLevel(overlayWindow);
       }
+      if (msg.layer) console.log(`winwatch layer: ${msg.layer}`);
       if (msg.w) {
-        lastWindows = msg.w;
+        lastWindows = toDip(msg.w);
         sendWindows();
       }
     } catch {
@@ -139,7 +163,9 @@ function createOverlayWindow(): BrowserWindow {
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    type: 'desktop',
+    // macOS: the desktop layer. Windows: a tool window (no taskbar or Alt+Tab
+    // entry); winwatch.exe then tucks it just above the desktop.
+    type: isMac ? 'desktop' : isWin ? 'toolbar' : undefined,
     focusable: false,
     webPreferences: {
       preload: resolvePreload(),
@@ -316,7 +342,7 @@ function buildTrayMenu(): void {
     { label: 'Edit My Look…', click: showEditor },
     { label: 'Check for Updates…', click: () => void checkUpdates(true) },
     {
-      label: 'Launch at Login',
+      label: isWin ? 'Start with Windows' : 'Launch at Login',
       type: 'checkbox',
       checked: app.getLoginItemSettings().openAtLogin,
       click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, openAsHidden: true }),
@@ -361,10 +387,18 @@ async function runUpdate(): Promise<void> {
 }
 
 function createTray(): void {
-  const iconPath = path.join(__dirname, '..', 'assets', 'tray-icon-Template.png');
-  const icon = nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 });
-  icon.setTemplateImage(true);
-  tray = new Tray(icon);
+  if (isMac) {
+    const icon = nativeImage
+      .createFromPath(path.join(__dirname, '..', 'assets', 'tray-icon-Template.png'))
+      .resize({ width: 18, height: 18 });
+    icon.setTemplateImage(true);
+    tray = new Tray(icon);
+  } else {
+    // the coloured app icon reads on both light and dark taskbars
+    tray = new Tray(nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray-icon-win.png')));
+    // Windows opens tray menus on right-click only; open it on left-click too
+    tray.on('click', () => tray?.popUpContextMenu());
+  }
   tray.setToolTip('BrickWinter');
   buildTrayMenu();
 }
@@ -400,6 +434,33 @@ function registerIpc(): void {
   }));
 }
 
+const APP_ID = 'com.milanrayat.brickwinter';
+
+/**
+ * Windows: a Start menu entry carrying our app id. It is how people find
+ * BrickWinter again after quitting, and Windows only shows notifications
+ * from apps whose id matches a Start menu shortcut.
+ */
+function ensureStartMenuShortcut(): void {
+  if (!isWin || !app.isPackaged) return;
+  try {
+    const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'BrickWinter.lnk');
+    const exe = app.getPath('exe');
+    shell.writeShortcutLink(lnk, 'create', {
+      target: exe,
+      cwd: path.dirname(exe),
+      icon: exe,
+      iconIndex: 0,
+      appUserModelId: APP_ID,
+      description: 'Snow on your desktop, with classmates to snowball-fight',
+    });
+  } catch (error) {
+    console.warn('Could not write the Start menu shortcut', error);
+  }
+}
+
+if (isWin) app.setAppUserModelId(APP_ID);
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
@@ -410,6 +471,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     if (isMac) app.dock.hide();
+    ensureStartMenuShortcut();
     settings = loadSettings();
     registerIpc();
     createTray();

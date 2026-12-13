@@ -12,6 +12,7 @@ files:
 # winwatch is a native helper: it must live outside app.asar to be executable
 asarUnpack:
   - dist-electron/winwatch
+  - dist-electron/winwatch.exe
 mac:
   category: public.app-category.entertainment
   icon: build/icon.icns
@@ -29,6 +30,16 @@ mac:
     NSHumanReadableCopyright: Made with snow at HEC Paris
   darkModeSupport: true
   minimumSystemVersion: '12.0'
+win:
+  icon: build/icon.png
+  # Built on Windows (GitHub Actions, .github/workflows/windows.yml). No paid
+  # code-signing certificate: the PowerShell installer downloads without the
+  # "from the internet" mark, so SmartScreen does not stop it.
+  target:
+    - target: zip
+      arch: [x64, arm64]
+  artifactName: BrickWinter-Windows-${arch}.${ext}
+  legalTrademarks: Made with snow at HEC Paris
 dmg:
   title: BrickWinter
   artifactName: BrickWinter.dmg

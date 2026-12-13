@@ -9,9 +9,10 @@
     "build": "npm run build:main && npm run build:native && vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "dist": "npm run build && electron-builder --mac",
-    "build:native": "node -e \"process.exit(process.platform==='darwin'?0:1)\" && mkdir -p dist-electron/native && swiftc -O -target arm64-apple-macos12 native/winwatch.swift -o dist-electron/native/winwatch-arm64 && swiftc -O -target x86_64-apple-macos12 native/winwatch.swift -o dist-electron/native/winwatch-x64 && lipo -create dist-electron/native/winwatch-arm64 dist-electron/native/winwatch-x64 -output dist-electron/winwatch && rm -rf dist-electron/native || echo 'winwatch skipped (needs macOS + Xcode tools): snow will not pile on windows'",
+    "build:native": "node scripts/build-native.mjs",
     "icon": "swift scripts/make-icon.swift build/icon-1024.png",
-    "build:main": "tsc --noEmit -p tsconfig.node.json && esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --target=node20 --external:electron --outdir=dist-electron --log-level=warning"
+    "build:main": "tsc --noEmit -p tsconfig.node.json && esbuild electron/main.ts electron/preload.ts --bundle --platform=node --format=cjs --target=node20 --external:electron --outdir=dist-electron --log-level=warning",
+    "dist:win": "npm run build && electron-builder --win"
   },
   "devDependencies": {
     "@brickwinter/shared": "*",
@@ -29,6 +30,6 @@
     "typescript": "^5.6.0",
     "vite": "^5.4.9"
   },
-  "description": "Snow on your Mac desktop, with classmates to snowball-fight.",
+  "description": "Snow on your desktop, with classmates to snowball-fight.",
   "author": "Milan Rayat"
 }
