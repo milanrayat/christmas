@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -112,7 +113,11 @@ static class WinWatch
         Process parent = null;
         try { parent = Process.GetProcessById(parentPid); } catch (ArgumentException) { }
 
-        Console.OutputEncoding = new UTF8Encoding(false);
+        // Built as a window-less app, so there is no console to configure:
+        // write straight to the stdout pipe the parent gave us (ASCII only).
+        StreamWriter output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+        output.AutoFlush = true;
+        string lastError = "";
         string lastLine = "";
         string lastLayer = "";
         IntPtr owner = IntPtr.Zero;
@@ -121,72 +126,81 @@ static class WinWatch
         while (true)
         {
             if (parent == null || parent.HasExited) return;
-
-            // ---- keep the snow window just above the desktop
-            if (snow != IntPtr.Zero && IsWindow(snow))
+            try
             {
-                if (tick % 20 == 0 || owner == IntPtr.Zero || !IsWindow(owner))
+                // ---- keep the snow window just above the desktop
+                if (snow != IntPtr.Zero && IsWindow(snow))
                 {
-                    IntPtr host = DesktopHost();
-                    if (host != IntPtr.Zero && host != owner)
+                    if (tick % 20 == 0 || owner == IntPtr.Zero || !IsWindow(owner))
                     {
-                        SetLong(snow, GWLP_HWNDPARENT, host);
-                        owner = host;
+                        IntPtr host = DesktopHost();
+                        if (host != IntPtr.Zero && host != owner)
+                        {
+                            SetLong(snow, GWLP_HWNDPARENT, host);
+                            owner = host;
+                        }
+                    }
+                    string layer = owner == IntPtr.Zero ? "no-desktop"
+                        : GetWindow(snow, GW_OWNER) == owner ? "ok" : "not-owned";
+                    if (owner != IntPtr.Zero)
+                    {
+                        IntPtr above = GetWindow(owner, GW_HWNDPREV);
+                        // insert below whatever sits right above the desktop
+                        if (above != snow && above != IntPtr.Zero)
+                        {
+                            SetWindowPos(snow, above, 0, 0, 0, 0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                        }
+                    }
+                    if (layer != lastLayer)
+                    {
+                        output.WriteLine("{\"layer\":\"" + layer + "\"}");
+                        lastLayer = layer;
                     }
                 }
-                string layer = owner == IntPtr.Zero ? "no-desktop"
-                    : GetWindow(snow, GW_OWNER) == owner ? "ok" : "not-owned";
-                if (owner != IntPtr.Zero)
+
+                // ---- visible app windows, front to back
+                List<string> rows = new List<string>();
+                IntPtr stopAt = owner;
+                EnumWindows(delegate (IntPtr h, IntPtr l)
                 {
-                    IntPtr above = GetWindow(owner, GW_HWNDPREV);
-                    // insert below whatever sits right above the desktop
-                    if (above != snow && above != IntPtr.Zero)
-                    {
-                        SetWindowPos(snow, above, 0, 0, 0, 0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-                    }
-                }
-                if (layer != lastLayer)
+                    if (h == snow || h == stopAt) return h != stopAt; // nothing below the desktop matters
+                    if (!IsWindowVisible(h) || IsIconic(h)) return true;
+                    uint pid;
+                    GetWindowThreadProcessId(h, out pid);
+                    if ((int)pid == parentPid) return true;
+                    long ex = GetLong(h, GWL_EXSTYLE).ToInt64();
+                    if ((ex & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)) != 0) return true;
+                    if ((ex & WS_EX_NOACTIVATE) != 0) return true;
+                    int cloaked;
+                    if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0) return true;
+                    if (GetWindowTextLength(h) == 0) return true;
+                    if (ShellClasses.Contains(ClassOf(h))) return true;
+                    RECT r;
+                    if (DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(RECT))) != 0)
+                        GetWindowRect(h, out r);
+                    int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+                    if (w < 80 || ht < 40) return true;
+                    long id = h.ToInt64() & 0x7fffffff;
+                    rows.Add("[" + id + "," + r.Left + "," + r.Top + "," + w + "," + ht + "]");
+                    return true;
+                }, IntPtr.Zero);
+
+                string line = "{\"w\":[" + string.Join(",", rows.ToArray()) + "]}";
+                if (line != lastLine)
                 {
-                    Console.WriteLine("{\"layer\":\"" + layer + "\"}");
-                    Console.Out.Flush();
-                    lastLayer = layer;
+                    output.WriteLine(line);
+                    lastLine = line;
                 }
             }
-
-            // ---- visible app windows, front to back
-            List<string> rows = new List<string>();
-            IntPtr stopAt = owner;
-            EnumWindows(delegate (IntPtr h, IntPtr l)
+            catch (IOException)
             {
-                if (h == snow || h == stopAt) return h != stopAt; // nothing below the desktop matters
-                if (!IsWindowVisible(h) || IsIconic(h)) return true;
-                uint pid;
-                GetWindowThreadProcessId(h, out pid);
-                if ((int)pid == parentPid) return true;
-                long ex = GetLong(h, GWL_EXSTYLE).ToInt64();
-                if ((ex & (WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)) != 0) return true;
-                if ((ex & WS_EX_NOACTIVATE) != 0) return true;
-                int cloaked;
-                if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0) return true;
-                if (GetWindowTextLength(h) == 0) return true;
-                if (ShellClasses.Contains(ClassOf(h))) return true;
-                RECT r;
-                if (DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(RECT))) != 0)
-                    GetWindowRect(h, out r);
-                int w = r.Right - r.Left, ht = r.Bottom - r.Top;
-                if (w < 80 || ht < 40) return true;
-                long id = h.ToInt64() & 0x7fffffff;
-                rows.Add("[" + id + "," + r.Left + "," + r.Top + "," + w + "," + ht + "]");
-                return true;
-            }, IntPtr.Zero);
-
-            string line = "{\"w\":[" + string.Join(",", rows.ToArray()) + "]}";
-            if (line != lastLine)
+                return; // the parent closed our pipe
+            }
+            catch (Exception e)
             {
-                Console.WriteLine(line);
-                Console.Out.Flush();
-                lastLine = line;
+                // report each new problem once and keep going
+                if (e.Message != lastError) { Console.Error.WriteLine("winwatch: " + e.Message); lastError = e.Message; }
             }
             tick++;
             Thread.Sleep(interval);

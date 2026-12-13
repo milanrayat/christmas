@@ -98,6 +98,8 @@ Check ($p.fps -ge 20) "snow animates ($($p.fps) frames/s)"
 Check ($p.errors.Count -eq 0) "no page errors ($($p.errors -join ' / '))"
 Check ($p.profile -eq 'CI Test' -and $p.online -eq $false) 'settings loaded (profile set, online off)'
 Check ($p.windows.Count -ge 1) "helper reports app windows ($($p.windows.Count))"
+Select-String -Path (Join-Path $out 'app-stdout.log'), (Join-Path $out 'app-stderr.log') -Pattern 'winwatch layer: ok' -Quiet |
+  ForEach-Object { Check $_ 'helper reports the snow window is layered on the desktop' }
 
 $order = [ZOrder]::List()
 $order | Set-Content (Join-Path $out 'zorder.txt')
@@ -116,6 +118,9 @@ $snowRow = if ($snowIdx -ge 0) { $order[$snowIdx] } else { '' }
 Check ($snowRow -match '\|(Progman|WorkerW)$') "snow window is owned by the desktop ($snowRow)"
 
 # the snow must stay below an app that is clicked to the front
+# let some snow settle on Notepad for the screenshot
+Start-Sleep -Seconds 25
+Shot '2b-snow-on-notepad'
 (New-Object -ComObject WScript.Shell).AppActivate($notepad.Id) | Out-Null
 Start-Sleep -Seconds 2
 $order2 = [ZOrder]::List()
